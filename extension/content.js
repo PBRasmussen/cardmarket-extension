@@ -1,0 +1,431 @@
+// Cardmarket Listing Filter — content script
+// Cardmarket's markup changes now and then, so detection is attribute/text based
+// rather than relying on one exact selector.
+
+const DEFAULTS = {
+  enabled: false,    // the toolbar filter is opt-in
+  language: "English",
+  country: "United Kingdom",
+  maxPrice: "",      // blank = no limit
+  minQty: "",        // blank = no limit
+  mode: "hide",      // "hide" | "dim"
+  wantsOnly: false,
+  grid: false,
+  hideUnbuyable: true,   // hide offers whose seller won't sell/ship to you
+  wants: null        // { names: [...] } filled in by wants.js
+};
+let wantSet = new Set();
+const normName = t => (t || "")
+  .replace(/\s*\((v\.\s*\d+|version\s*\d+)\)/ig, "")
+  .replace(/\s+/g, " ").trim().toLowerCase();
+function rebuildWants() { wantSet = new Set(settings.wants?.names || []); }
+
+// ---------- shared helpers (used by presets.js / scroll.js too) ----------
+// A single product's page: /Products/Singles/<set>/<card> or /Products/<category>/<product>
+function cmfIsProductPage(path = location.pathname) {
+  return /\/Products\/Singles\/[^/]+\/[^/?#]+/i.test(path) ||
+         /\/Products\/(?!Singles\b|Search\b)[^/]+\/[^/?#]+/i.test(path);
+}
+// A list of products: /Products/<category>, /Products/Singles/<set>, /Products/Search
+function cmfIsProductList(path = location.pathname) {
+  return !cmfIsProductPage(path) && /\/Products(\/[^/?#]+){0,2}\/?$/i.test(path) && !/\/Users\//i.test(path);
+}
+// Find the block of results on a page (offer rows, or product rows / gallery cards)
+function cmfFindResults(doc = document) {
+  const offers = [...doc.querySelectorAll(".article-row, [id^='articleRow']")];
+  if (offers.length) return { container: offers[0].parentElement, rows: offers, kind: "offers" };
+  const prod = [...doc.querySelectorAll("[id^='productRow']")];
+  if (prod.length) return { container: prod[0].parentElement, rows: prod, kind: "products" };
+  let best = null;
+  for (const el of doc.querySelectorAll("main div, main ul, main section, main tbody, body > div div")) {
+    const kids = [...el.children];
+    if (kids.length < 4 || el.closest("header, nav, footer, form, #cmf-grid, #cmf-presets")) continue;
+    const withLink = kids.filter(k => k.querySelector("a[href*='/Products/']"));
+    if (withLink.length < 4 || withLink.length < kids.length * 0.7) continue;
+    if (!best || withLink.length > best.rows.length) best = { container: el, rows: withLink, kind: "products" };
+  }
+  return best;
+}
+function cmfRowKey(r) { return r.id || r.querySelector("a[href*='/Products/']")?.getAttribute("href") || r.textContent.trim().slice(0, 200); }
+
+// Offers you can't buy (seller doesn't ship to you, or a blocklist): their cart button
+// is greyed out with a "You cannot buy the offered item…" tooltip
+function cmfCantBuy(row) {
+  for (const e of row.querySelectorAll("[aria-label],[data-bs-original-title],[data-bs-title],[title]")) {
+    const t = (e.getAttribute("aria-label") || "") + " " + (e.getAttribute("data-bs-original-title") || "") + " " +
+              (e.getAttribute("data-bs-title") || "") + " " + (e.getAttribute("title") || "");
+    if (/cannot buy|does not ship to your country/i.test(t)) return true;
+  }
+  return false;
+}
+
+const ROW_SELECTORS = [".article-row", "[id^='articleRow']", ".table-body > .row"];
+let settings = { ...DEFAULTS };
+let lastMatches = [];
+
+function findRows() {
+  for (const sel of ROW_SELECTORS) {
+    const rows = document.querySelectorAll(sel);
+    if (rows.length) return [...rows];
+  }
+  return [];
+}
+
+// All tooltip-style labels inside an element (flags, language icons, condition badges…)
+function labels(el) {
+  const out = [];
+  el.querySelectorAll("[aria-label],[title],[data-bs-original-title],[data-original-title]").forEach(n => {
+    for (const a of ["aria-label", "title", "data-bs-original-title", "data-original-title"]) {
+      const v = n.getAttribute(a);
+      if (v) out.push(v.trim());
+    }
+  });
+  return out;
+}
+
+function parseNumber(text) {
+  let s = (text || "").replace(/[^\d.,]/g, "");
+  if (!s) return NaN;
+  const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
+  const dec = Math.max(lastComma, lastDot);
+  if (dec > -1 && s.length - dec - 1 <= 2) {
+    s = s.slice(0, dec).replace(/[.,]/g, "") + "." + s.slice(dec + 1);
+  } else {
+    s = s.replace(/[.,]/g, "");
+  }
+  return parseFloat(s);
+}
+
+function readRow(row) {
+  const lbls = labels(row);
+  const lower = lbls.map(l => l.toLowerCase());
+
+  const sellerEl = row.querySelector(".seller-name a, .seller-info a, a[href*='/Users/']");
+  const seller = sellerEl ? sellerEl.textContent.trim() : "";
+
+  const locLabel = lbls.find(l => /location/i.test(l)) || "";
+  const country = locLabel.replace(/.*location:\s*/i, "").trim();
+
+  const priceEl = row.querySelector(".price-container, .col-offer .price, [class*='price']");
+  // The offer box can hold the price and the P&P together ("£4.89£1.97"): split them
+  const rawPrice = priceEl ? priceEl.textContent.trim() : "";
+  const amounts = rawPrice.match(/[£€$]\s?\d[\d.,]*\d|[£€$]\s?\d|\d[\d.,]*\s?[£€$]/g) || [];
+  const priceText = (amounts[0] || rawPrice.split(/\s{2,}|\n/)[0] || "").trim();
+  const ppText = (amounts[1] || "").trim();
+  const price = parseNumber(priceText);
+
+  const qtyEl = row.querySelector(".item-count, .amount-container, [class*='amount']");
+  const qty = qtyEl ? parseInt(qtyEl.textContent.replace(/\D/g, ""), 10) : NaN;
+
+  const nameEl = row.querySelector("a[href*='/Products/Singles/'], a[href*='/Cards/']");
+  const name = nameEl ? normName(nameEl.textContent) : "";
+
+  return { row, seller, country, lower, price, priceText, ppText, qty, name };
+}
+
+// A check only applies when the row actually shows that information
+// (e.g. a seller's own offers page has no per-row seller country).
+const KNOWN_LANGS = ["english","german","french","italian","spanish","portuguese","japanese","korean","russian","s-chinese","t-chinese","chinese"];
+
+function matches(info) {
+  const lang = settings.language.trim().toLowerCase();
+  const rowLangs = info.lower.filter(l => KNOWN_LANGS.some(k => l === k || l.endsWith(": " + k)));
+  if (lang && rowLangs.length && !rowLangs.some(l => l === lang || l.endsWith(": " + lang))) return false;
+
+  const ctry = settings.country.trim().toLowerCase();
+  if (ctry && info.country && !info.country.toLowerCase().includes(ctry)) return false;
+
+  const maxP = parseFloat(settings.maxPrice);
+  if (!isNaN(maxP) && !isNaN(info.price) && info.price > maxP) return false;
+
+  const minQ = parseInt(settings.minQty, 10);
+  if (!isNaN(minQ) && !isNaN(info.qty) && info.qty < minQ) return false;
+
+  return true;
+}
+
+function failsWants(info) {
+  // On merged seller pages Cardmarket has already matched these; the name check
+  // below stays on as a second safety net.
+  return settings.wantsOnly && wantSet.size && info.name && !wantSet.has(info.name);
+}
+
+function setPrehide() {
+  document.documentElement.classList.toggle("cmf-prehide", !!(settings.enabled || settings.wantsOnly || settings.grid || settings.hideUnbuyable));
+}
+
+// ---------- rarity (shown on grid cards) ----------
+const RARITY = { "mythic": 1, "mythic rare": 1, "special": 2, "masterpiece": 2, "bonus": 2,
+  "rare": 3, "time shifted": 3, "uncommon": 4, "common": 5, "land": 6, "token": 7, "tip card": 8, "code card": 8 };
+function rarityName(info) {
+  for (const l of info.lower) { const k = l.replace(/^rarity:\s*/, ""); if (k in RARITY) return k; }
+  return "";
+}
+function apply() {
+  document.documentElement.dataset.cmfReady = "1";
+  const rows = findRows();
+  lastMatches = [];
+  rows.forEach(r => r.classList.remove("cmf-hide", "cmf-dim", "cmf-match", "cmf-cantbuy"));
+
+  if (!rows.length) { removeBadge(); renderGrid([]); return; }
+  const infos = rows.map(readRow);
+  rows.forEach(r => r.classList.add("cmf-done"));   // checked: allowed to show
+  rows.forEach(addRowWantButton);
+  hideWantedButtons(infos);
+  // Offers you can't buy are hidden whatever else is set
+  const cantBuy = new Set(settings.hideUnbuyable ? infos.filter(i => cmfCantBuy(i.row)).map(i => i.row) : []);
+  cantBuy.forEach(r => r.classList.add("cmf-hide", "cmf-cantbuy"));
+  if (!settings.enabled && !settings.wantsOnly) { removeBadge(); renderGrid(infos); return; }
+
+  for (const info of infos) {
+    const row = info.row;
+    if (cantBuy.has(row)) continue;
+    if (failsWants(info)) {
+      row.classList.add("cmf-hide");          // not on a want list: always hidden
+    } else if (!settings.enabled || matches(info)) {
+      row.classList.add("cmf-match");
+      lastMatches.push(info);
+    } else {
+      row.classList.add(settings.mode === "dim" ? "cmf-dim" : "cmf-hide");
+    }
+  }
+  showBadge(lastMatches.length, rows.length);
+  renderGrid(infos);
+}
+
+// "♡ Want" next to the shopping-cart button in list view
+function addRowWantButton(row) {
+  if (row.dataset.cmfWant || typeof cmfWantButton !== "function") return;
+  // Only singles can go on a want list
+  const link = row.querySelector("a[href*='/Products/Singles/']");
+  if (!link) return;
+  row.dataset.cmfWant = "1";
+  const name = normName(link.textContent);
+  // Cardmarket rows often contain separate desktop and mobile copies of the
+  // cart button (one hidden), so put a Want button beside every copy.
+  const carts = row.querySelectorAll("button[aria-label*='cart' i], button[title*='cart' i], button[class*='cart' i], form[action*='Cart' i] button, [class*='fonticon-cart'], [class*='shopping-cart']");
+  const spots = new Set();
+  carts.forEach(c => spots.add(c.closest("form") || c.closest("button, a") || c));
+  if (spots.size) {
+    spots.forEach(spot => spot.after(cmfWantButton(link.href, name, "cmf-row-want")));
+  } else {
+    const priceBox = row.querySelector(".price-container, [class*='price']");
+    (priceBox ? priceBox.parentElement : row).appendChild(cmfWantButton(link.href, name, "cmf-row-want"));
+  }
+}
+
+// Hide ♡ Want on cards that are already on one of your want lists
+function hideWantedButtons(infos) {
+  for (const info of infos) {
+    const wanted = !!(info.name && wantSet.has(info.name));
+    info.row.querySelectorAll(".cmf-want-btn").forEach(b => b.classList.toggle("cmf-want-hidden", wanted));
+    const card = gridCards.get(info.row);
+    card?.querySelectorAll(".cmf-want-btn").forEach(b => b.classList.toggle("cmf-want-hidden", wanted));
+  }
+}
+
+// Rows hold a desktop cart button (next to the quantity picker, adds straight away)
+// and a mobile one (opens a pop-up). Use the one that sits with the quantity picker.
+function pickCart(row) {
+  const found = [...row.querySelectorAll("button[aria-label*='cart' i], button[title*='cart' i], button[class*='cart' i], form[action*='Cart' i] button, [class*='fonticon-cart']")]
+    .map(c => c.closest("button, a") || c);
+  const btns = [...new Set(found)];
+  for (const b of btns) {
+    let p = b.parentElement;
+    for (let i = 0; i < 4 && p && p !== row; i++, p = p.parentElement) {
+      const sel = p.querySelector("select");
+      if (sel) return { target: b, qtySel: sel };
+    }
+  }
+  return { target: btns[btns.length - 1] || null, qtySel: null };
+}
+
+// ---------- picture pop-up for copied-in rows ----------
+// Rows added by endless scroll / Wants only are copies, so Cardmarket's camera
+// pop-up isn't attached to them: show the card picture ourselves.
+function showPicture(src, title) {
+  document.getElementById("cmf-imgpop")?.remove();
+  const pop = el("div");
+  pop.id = "cmf-imgpop";
+  const img = el("img"); img.src = src; img.alt = title || "";
+  pop.appendChild(img);
+  if (title) pop.appendChild(el("div", "cmf-imgpop-title", title));
+  pop.onclick = () => pop.remove();
+  document.body.appendChild(pop);
+}
+document.addEventListener("click", e => {
+  const cam = e.target.closest?.(".col-thumbnail, .thumbnail-icon, [class*='fonticon-camera']");
+  const row = cam?.closest(".article-row");
+  if (!row || !row.classList.contains("cmf-imported")) return;
+  const src = rowImage(row);
+  if (!src) return;
+  e.preventDefault(); e.stopPropagation();
+  showPicture(src, row.querySelector("a[href*='/Products/']")?.textContent.trim());
+}, true);
+
+// ---------- grid view ----------
+// Builds picture cards from the (already filtered) rows; the original rows stay
+// in the page, hidden, so Cardmarket's own buttons keep working behind the scenes.
+const gridCards = new WeakMap();
+const CONDITIONS = { "mint": "MT", "near mint": "NM", "excellent": "EX", "good": "GD", "light played": "LP", "played": "PL", "poor": "PO" };
+
+function rowImage(row) {
+  const html = row.outerHTML.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const urls = html.match(/(?:https?:)?\/\/[^"'\s<>()]+?\.(?:jpe?g|png|webp)/gi) || [];
+  const pick = urls.find(u => /product-images|\/items?\/|cardImage|s3\./i.test(u)) ||
+               urls.find(u => !/flag|icon|sprite|\/img\//i.test(u));
+  return pick ? (pick.startsWith("//") ? "https:" + pick : pick) : "";
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function makeCard(info) {
+  const row = info.row;
+  const link = row.querySelector("a[href*='/Products/Singles/'], a[href*='/Cards/'], a[href*='/Products/']");
+  const href = link ? link.href : location.href;
+  const title = link ? link.textContent.trim() : "Offer";
+
+  const card = el("div", "cmf-g-card");
+  const imgLink = el("a", "cmf-g-img");
+  imgLink.href = href;
+  const src = rowImage(row);
+  if (src) { const img = el("img"); img.loading = "lazy"; img.src = src; img.alt = title; imgLink.appendChild(img); }
+  else imgLink.appendChild(el("span", "cmf-g-noimg", title));
+  card.appendChild(imgLink);
+
+  const body = el("div", "cmf-g-body");
+  const name = el("a", "cmf-g-name", title); name.href = href;
+  body.appendChild(name);
+
+  const tags = [];
+  const rar = rarityName(info);
+  if (rar) tags.push(rar.replace(/\b\w/g, c => c.toUpperCase()));
+  const cond = info.lower.find(l => CONDITIONS[l]);
+  if (cond) tags.push(CONDITIONS[cond]);
+  const lang = info.lower.find(l => KNOWN_LANGS.includes(l));
+  if (lang) tags.push(lang[0].toUpperCase() + lang.slice(1));
+  if (info.lower.some(l => l === "foil" || l.endsWith(": foil"))) tags.push("Foil");
+  if (info.seller && !/\/Users\//.test(location.pathname)) tags.push(info.seller);
+  if (tags.length) body.appendChild(el("div", "cmf-g-meta", tags.join(" · ")));
+
+  const priceRow = el("div", "cmf-g-price");
+  const priceBox = el("span", "cmf-g-pricebox");
+  priceBox.appendChild(el("span", null, info.priceText));
+  if (info.ppText) priceBox.appendChild(el("span", "cmf-g-pp", `+ ${info.ppText} P&P`));
+  priceRow.appendChild(priceBox);
+  if (!isNaN(info.qty)) priceRow.appendChild(el("span", "cmf-g-qty", "×" + info.qty));
+  body.appendChild(priceRow);
+
+  const { target, qtySel: rowQtySel } = pickCart(row);
+  const btns = el("div", "cmf-g-btns");
+  const isSingle = !!(link && /\/Products\/Singles\//.test(link.href));
+  // Non-singles: mirror the row's quantity picker next to Add to cart
+  if (target && !isSingle) {
+    const rowQty = rowQtySel;
+    if (rowQty) {
+      const q = el("select", "cmf-g-qtysel");
+      [...rowQty.options].forEach(o => { const c = el("option", null, o.text.trim()); c.value = o.value; q.appendChild(c); });
+      q.value = rowQty.value;
+      q.onchange = () => { rowQty.value = q.value; rowQty.dispatchEvent(new Event("input", { bubbles: true })); rowQty.dispatchEvent(new Event("change", { bubbles: true })); };
+      btns.appendChild(q);
+    }
+  }
+  if (target) {
+    const add = el("button", "cmf-g-cart", "🛒 Add");
+    add.type = "button";
+    add.onclick = () => { target.click(); add.textContent = "Added ✓"; setTimeout(() => (add.textContent = "🛒 Add"), 1500); };
+    btns.appendChild(add);
+  }
+  if (isSingle && typeof cmfWantButton === "function") btns.appendChild(cmfWantButton(link.href, info.name, "cmf-g-want"));
+  if (btns.children.length) body.appendChild(btns);
+  card.appendChild(body);
+  return card;
+}
+
+// A single product's page (e.g. /Products/Singles/<set>/<card>) lists offers for one
+// card, so a grid of identical pictures isn't useful: always use the list there.
+const PRODUCT_PAGE = cmfIsProductPage();
+
+function renderGrid(infos) {
+  let grid = document.getElementById("cmf-grid");
+  const container = infos[0]?.row.parentElement;
+  if (!settings.grid || !container || PRODUCT_PAGE) {
+    grid?.remove();
+    document.querySelectorAll(".cmf-grid-src").forEach(c => c.classList.remove("cmf-grid-src"));
+    return;
+  }
+  if (!grid) { grid = el("div"); grid.id = "cmf-grid"; container.before(grid); }
+  container.classList.add("cmf-grid-src");
+  const frag = document.createDocumentFragment();
+  for (const info of infos) {
+    if (info.row.classList.contains("cmf-hide")) continue;
+    let card = gridCards.get(info.row);
+    if (!card) {
+      card = makeCard(info); gridCards.set(info.row, card);
+      if (info.name && wantSet.has(info.name)) card.querySelectorAll(".cmf-want-btn").forEach(b => b.classList.add("cmf-want-hidden"));
+    }
+    card.classList.toggle("cmf-dim", info.row.classList.contains("cmf-dim"));
+    frag.appendChild(card);
+  }
+  grid.replaceChildren(frag);
+  if (!grid.children.length) grid.appendChild(el("div", "cmf-g-empty", "No offers match your filters on the pages loaded so far."));
+}
+
+function showBadge(n, total) {
+  let b = document.getElementById("cmf-badge");
+  if (!b) {
+    b = document.createElement("div");
+    b.id = "cmf-badge";
+    b.innerHTML = '<span></span><button type="button">CSV</button>';
+    b.querySelector("button").addEventListener("click", exportCsv);
+    document.body.appendChild(b);
+  }
+  b.querySelector("span").textContent = `${n} / ${total} match`;
+  b.classList.toggle("cmf-warn", n === 0);
+}
+
+function removeBadge() {
+  document.getElementById("cmf-badge")?.remove();
+}
+
+function exportCsv() {
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["Card", "Seller", "Country", "Price", "P&P", "Quantity", "Page"].map(esc).join(",")];
+  for (const m of lastMatches) {
+    lines.push([m.name, m.seller, m.country, isNaN(m.price) ? m.priceText : m.price, m.ppText ? parseNumber(m.ppText) : "", isNaN(m.qty) ? "" : m.qty, location.href].map(esc).join(","));
+  }
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  const title = (document.querySelector("h1")?.textContent || "cardmarket").trim().replace(/[^\w\- ]+/g, "").slice(0, 60);
+  a.download = `${title || "cardmarket"} listings.csv`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// Re-run when "Load more" adds rows
+let pending = null;
+new MutationObserver(muts => {
+  const OURS = "#cmf-badge, #cmf-grid, #cmf-scroll, #cmf-presets, #cmf-wpop, #cmf-rpop, #cmf-mini, #cmf-fab, #cmf-imgpop, .cmf-want-btn, .cmf-sw";
+  const ours = n => n.nodeType !== 1 || (n.matches && (n.matches(OURS) || n.closest(OURS)));
+  if (muts.every(m => (m.target.closest && m.target.closest(OURS)) ||
+                      [...m.addedNodes, ...m.removedNodes].every(ours) && (m.addedNodes.length || m.removedNodes.length))) return;
+  clearTimeout(pending);
+  const unchecked = document.querySelector(".article-row:not(.cmf-done), [id^='articleRow']:not(.cmf-done)");
+  pending = setTimeout(apply, unchecked ? 30 : 300);
+}).observe(document.body, { childList: true, subtree: true });
+
+browser.storage.local.get(DEFAULTS).then(s => { settings = s; rebuildWants(); setPrehide(); apply(); });
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
+  if ("wants" in changes) rebuildWants();
+  setPrehide();
+  apply();
+});

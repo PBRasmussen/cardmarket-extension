@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; padding: 14px; min-width: 260px; color: #1b1b1b; }
+  h1 { font-size: 15px; margin: 0 0 12px; color: #1f3b73; }
+  label { display: block; margin-bottom: 10px; font-weight: 600; }
+  input[type=text], input[type=number], select {
+    display: block; width: 100%; box-sizing: border-box; margin-top: 4px;
+    padding: 8px; font: inherit; border: 1px solid #bbb; border-radius: 6px;
+  }
+  .row { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 12px; }
+  .hint { font-weight: 400; color: #666; font-size: 12px; }
+  #saved { color: #2e9d4f; font-size: 12px; height: 14px; }
+</style>
+</head>
+<body>
+  <h1>Cardmarket Filter</h1>
+  <label class="row"><input type="checkbox" id="endless"> Endless scroll</label>
+  <label class="row"><input type="checkbox" id="hideUnbuyable"> Hide offers I can't buy</label>
+  <label class="row"><input type="checkbox" id="enabled"> Filter on</label>
+  <label>Language <input type="text" id="language" placeholder="English"></label>
+  <label>Seller country <input type="text" id="country" placeholder="United Kingdom"></label>
+  <label>Max price <span class="hint">(page currency, blank = any)</span>
+    <input type="number" id="maxPrice" min="0" step="0.01"></label>
+  <label>Min quantity <span class="hint">(blank = any)</span>
+    <input type="number" id="minQty" min="1" step="1"></label>
+  <label>Non-matching offers
+    <select id="mode"><option value="hide">Hide</option><option value="dim">Dim</option></select></label>
+  <label>Booster lists: hide names containing <span class="hint">(comma-separated)</span>
+    <input type="text" id="nonStandardWords" placeholder="welcome, promo, sample, box topper, buy-a-box, buy a box, relic token, demo, duels of the planeswalkers, secret lair, creature forge, prerelease, pre-release, pre release"></label>
+  <div id="saved"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "Cardmarket Listing Filter",
+  "version": "1.34.0",
+  "description": "Personal Cardmarket helper: saved filter presets (e.g. all Extras expansions) plus offer filtering and CSV export.",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.cardmarket.com/*"
+  ],
+  "action": {
+    "default_title": "Cardmarket Filter",
+    "default_popup": "popup.html",
+    "default_icon": "icon.svg"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.cardmarket.com/*"
+      ],
+      "js": [
+        "early.js"
+      ],
+      "run_at": "document_start",
+      "css": [
+        "content.css"
+      ]
+    },
+    {
+      "matches": [
+        "https://www.cardmarket.com/*"
+      ],
+      "js": [
+        "addwant.js",
+        "content.js",
+        "presets.js",
+        "scroll.js",
+        "wants.js",
+        "shipdata.js",
+        "booster.js",
+        "boosterlist.js",
+        "wantprices.js",
+        "sellerwants.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "cardmarket-filter@patrick.personal",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  }
+}

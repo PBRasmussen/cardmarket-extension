@@ -1,0 +1,38 @@
+# Cardmarket Filter (Firefox extension)
+
+A personal Firefox extension (desktop and Android) that makes Cardmarket nicer to shop on for Magic: The Gathering.
+
+## Features
+
+**Singles pages**
+- **Presets bar** that replaces Cardmarket's Filter/Wants panel: saved filter presets (built in: *Everything* and *All Extras*), plus quick filters for Foil, Language (English/Any), Rarity and Sort. *All filters* brings Cardmarket's own panel back.
+- Signed and Altered are always set to *No*.
+- **Wants only**: on a seller's page, asks Cardmarket for that seller's offers matching each of your want lists and merges them (empty lists are skipped).
+- **Active want list** and a **♡ Want** button on each single (English, foil from the Foil quick filter); hidden for cards already on a list.
+- On phones, a single **Filters** button replaces Cardmarket's floating Filter/Wants pill.
+
+**Everywhere**
+- **Endless scroll** and a **grid view** (2 across on phones), with the camera picture working on copied-in rows.
+- Offers you can't buy (seller doesn't ship to you) are hidden.
+- **♥?** next to any seller: how many of your wants they have.
+
+**Boosters**
+- Booster pages: English only, optional **UK sellers only**, a **Buying N** quantity filter, real P&P per pack for that quantity and a default **cheapest per pack** sort (loads every offer first).
+- Booster lists: hides non-standard boosters (welcome, promo, sample, prerelease, Secret Lair…; editable in the popup) and a **Real price** button showing the cheapest single English pack including P&P.
+
+**Want lists**
+- **Price** per card / **Check all prices** with a total (cheapest English offer matching the want's sets, condition and foil), plus per-card target prices.
+
+Postage data comes from [mtg-tools](https://github.com/PBRasmussen/mtg-tools) (`data/shipping.json`), bundled in `extension/shipdata.js` with the EU rate set to 0.833.
+
+## Install
+
+Firefox only accepts signed extensions for permanent installs.
+
+1. Zip the contents of `extension/` (the files themselves, not the folder).
+2. Upload at addons.mozilla.org → Developer Hub → Submit a New Add-on → **On your own** (private, unlisted), and download the signed `.xpi`.
+3. **Desktop:** Add-ons → gear → *Install Add-on From File*. **Android:** Settings → About Firefox, tap the logo 5 times, then Settings → *Install Extension from File*.
+
+For a quick desktop test without signing: `about:debugging` → This Firefox → *Load Temporary Add-on* → pick `extension/manifest.json`.
+
+To update, bump `version` in `extension/manifest.json`, then upload it as a new version.
