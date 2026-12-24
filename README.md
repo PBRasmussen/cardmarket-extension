@@ -25,6 +25,19 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 
 Postage data comes from [mtg-tools](https://github.com/PBRasmussen/mtg-tools) (`data/shipping.json`), bundled in `extension/shipdata.js` with the EU rate set to 0.833.
 
+## Automatic signing and updates
+
+Every push to `main` that changes `extension/` runs `.github/workflows/release.yml`, which:
+
+1. sets the version to `MAJOR.MINOR` from `extension/manifest.json` plus the run number (no manual bumping),
+2. signs it with Mozilla as an unlisted (private) add-on,
+3. publishes the signed `.xpi`, `updates.json` and an install page to GitHub Pages:
+   **https://pbrasmussen.github.io/cardmarket-extension/**
+
+Installed copies read `updates.json` (the manifest's `update_url`) about once a day and update themselves. The install page always has the latest version for a fresh install.
+
+One-time setup: the repo must be **public** (GitHub Pages on a free account), **Settings → Pages → Source: GitHub Actions**, and two **Actions secrets**, `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`, from https://addons.mozilla.org/developers/addon/api/key/.
+
 ## Install
 
 Firefox only accepts signed extensions for permanent installs.
