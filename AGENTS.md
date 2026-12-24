@@ -66,7 +66,9 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 - `shipdata.js` = mtg-tools `data/shipping.json` + `meta.json`: `shipping[countryId][weightBand][valueBand]` in EUR, value bands €25/50/75/100/150/200/300/500; `weightBand(n)`: 1 → 100 g, ≤5 → 250 g, else 500 g. UK country id is 13.
 - Rates: `eurToGbp.uk = 0.8115`, `eurToGbp.eu = 0.833` (mtg-tools still has 0.862; 0.833 matched a Cardmarket basket for a Czech seller). Unresolved which is current — verify against a real basket before changing.
 - Cardmarket's P&P shown on list rows is **not** the real postage to the UK; the tables are.
-- Data only covers up to 10 packs (500 g); booster.js offers quantities up to 36.
+- Data only covers up to 10 packs (500 g); booster.js offers quantities up to 36 and marks postage above 10 as an estimate (≈).
+- Some EU sellers add VAT on top of the listed price: `cmfVatFactor(row)` (global, in booster.js) reads the row's notice text/tooltips, and prices include it. The exact notice wording hasn't been checked live yet; check a VAT seller's row if VAT ever looks wrong.
+- "Buying N" combines a seller's separate listings of the same booster (`plan()` in booster.js), topping up from their cheapest other listings.
 
 ## Testing
 
@@ -80,8 +82,5 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 
 ## Open ideas (not done)
 
-- Add the 20% VAT some EU sellers charge into per-pack and Real price calculations (mtg-tools already does).
-- Cap or flag postage above 10 packs.
-- Combine a seller's split listings when checking "Buying N".
 - Postage-aware cart; weights for other sealed products; presets bar on `/Cards/` pages.
 - Sync non-standard booster words back to mtg-tools.
