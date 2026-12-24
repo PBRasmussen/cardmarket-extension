@@ -58,7 +58,8 @@
         "required": [
           "none"
         ]
-      }
+      },
+      "update_url": "https://pbrasmussen.github.io/cardmarket-extension/updates.json"
     },
     "gecko_android": {
       "strict_min_version": "142.0"

@@ -1,0 +1,93 @@
+# Signs the extension with Mozilla (unlisted, private to you) on every change to
+# extension/ on main, and publishes the signed .xpi plus updates.json to GitHub Pages.
+# Firefox checks updates.json (the manifest's update_url) and installs new versions.
+#
+# Needs: repo secrets AMO_JWT_ISSUER and AMO_JWT_SECRET (addons.mozilla.org API keys),
+# and Settings → Pages → Source: "GitHub Actions".
+name: Sign and publish
+
+on:
+  push:
+    branches: [main]
+    paths: ["extension/**", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Version = MAJOR.MINOR from manifest.json + this run's number, so every
+      # release is higher than the last without bumping it by hand.
+      - name: Set version
+        id: ver
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "extension/manifest.json";
+            const m = JSON.parse(fs.readFileSync(p, "utf8"));
+            const [maj, min] = m.version.split(".");
+            m.version = `${maj}.${min}.${process.env.RUN}`;
+            fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${m.version}\nid=${m.browser_specific_settings.gecko.id}\n`);
+          '
+        env:
+          RUN: ${{ github.run_number }}
+
+      - name: Sign with Mozilla (unlisted)
+        run: npx --yes web-ext@8 sign --source-dir extension --artifacts-dir out --channel unlisted --approval-timeout 900000
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+
+      - name: Build the update site
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          ID="${{ steps.ver.outputs.id }}"
+          BASE="https://pbrasmussen.github.io/cardmarket-extension"
+          mkdir -p site
+          XPI=$(ls out/*.xpi | head -1)
+          cp "$XPI" "site/cardmarket-filter-$V.xpi"
+          cp "$XPI" "site/cardmarket-filter.xpi"
+          cat > site/updates.json <<JSON
+          {"addons": {"$ID": {"updates": [{"version": "$V", "update_link": "$BASE/cardmarket-filter-$V.xpi"}]}}}
+          JSON
+          cat > site/index.html <<HTML
+          <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Cardmarket Filter $V</title>
+          <style>body{font:16px system-ui,sans-serif;background:#16181d;color:#ddd;max-width:560px;margin:40px auto;padding:0 16px}
+          a.b{display:inline-block;background:#ffd34d;color:#1f3b73;padding:12px 18px;border-radius:8px;font-weight:700;text-decoration:none}
+          code{background:#2a2e38;padding:1px 5px;border-radius:4px}</style></head><body>
+          <h1>Cardmarket Filter</h1><p>Latest version: <b>$V</b></p>
+          <p><a class="b" href="cardmarket-filter-$V.xpi">Download $V (.xpi)</a></p>
+          <p><b>Desktop Firefox:</b> click the button and allow the install.<br>
+          <b>Firefox for Android:</b> download it, then Settings → <i>Install Extension from File</i>
+          (Settings → About Firefox → tap the logo 5 times first, if that option isn't there).</p>
+          <p>Installed copies check <code>updates.json</code> about once a day and update themselves.</p>
+          </body></html>
+          HTML
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
