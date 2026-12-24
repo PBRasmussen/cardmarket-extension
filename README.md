@@ -40,12 +40,11 @@ One-time setup: the repo must be **public** (GitHub Pages on a free account), **
 
 ## Install
 
-Firefox only accepts signed extensions for permanent installs.
+Open **https://pbrasmussen.github.io/cardmarket-extension/** and install the latest signed `.xpi`.
 
-1. Zip the contents of `extension/` (the files themselves, not the folder).
-2. Upload at addons.mozilla.org → Developer Hub → Submit a New Add-on → **On your own** (private, unlisted), and download the signed `.xpi`.
-3. **Desktop:** Add-ons → gear → *Install Add-on From File*. **Android:** Settings → About Firefox, tap the logo 5 times, then Settings → *Install Extension from File*.
+- **Desktop:** click the download link, or Add-ons → gear → *Install Add-on From File*.
+- **Android:** download it, then Settings → About Firefox, tap the logo 5 times, then Settings → *Install Extension from File*.
 
-For a quick desktop test without signing: `about:debugging` → This Firefox → *Load Temporary Add-on* → pick `extension/manifest.json`.
+After that it updates itself. For a quick desktop test without signing: `about:debugging` → This Firefox → *Load Temporary Add-on* → pick `extension/manifest.json`.
 
-To update, bump `version` in `extension/manifest.json`, then upload it as a new version.
+Notes for AI agents working on this repo are in `AGENTS.md`.
