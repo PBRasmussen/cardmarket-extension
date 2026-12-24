@@ -45,7 +45,8 @@
         "booster.js",
         "boosterlist.js",
         "wantprices.js",
-        "sellerwants.js"
+        "sellerwants.js",
+        "pageinfo.js"
       ],
       "run_at": "document_idle"
     }
