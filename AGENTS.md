@@ -67,7 +67,7 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 - Rates: `eurToGbp.uk = 0.8115`, `eurToGbp.eu = 0.833` (mtg-tools still has 0.862; 0.833 matched a Cardmarket basket for a Czech seller). Unresolved which is current — verify against a real basket before changing.
 - Cardmarket's P&P shown on list rows is **not** the real postage to the UK; the tables are.
 - Data only covers up to 10 packs (500 g); booster.js offers quantities up to 36 and marks postage above 10 as an estimate (≈).
-- Some EU sellers add VAT on top of the listed price: `cmfVatFactor(row)` (global, in booster.js) reads the row's notice text/tooltips, and prices include it. The exact notice wording hasn't been checked live yet; check a VAT seller's row if VAT ever looks wrong.
+- Some sellers add VAT on top of the listed price. The row shows only a raised **1** after the price ("£0.22¹", confirmed by the owner from a phone screenshot of a singles page); the wording is presumably in a footnote elsewhere on the page, not yet seen, nor is the exact markup. `cmfVatFactor(row)` (global, in content.js) detects the marker, takes the rate from the footnote if found, else 20%. **Always read prices with `cmfPriceText(el)`**: the marker's digit can run into the price ("£0.221" was read as 221).
 - "Buying N" combines a seller's separate listings of the same booster (`plan()` in booster.js), topping up from their cheapest other listings.
 
 ## Testing

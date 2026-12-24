@@ -53,7 +53,7 @@
     const u = new URL(href, location.href);
     u.searchParams.set("language", "1");
     if (ukOnly) u.searchParams.set("sellerCountry", "13");
-    const key = `cmf-real2:${u.pathname}${u.search}:${qty}`;
+    const key = `cmf-real3:${u.pathname}${u.search}:${qty}`;
     try { const c = JSON.parse(sessionStorage.getItem(key) || "null"); if (c) return c; } catch {}
 
     const res = await fetch(u.toString(), { credentials: "include" });
@@ -65,8 +65,8 @@
     let best = null, offers = 0;
     for (const row of doc.querySelectorAll(".article-row")) {
       if (cmfCantBuy(row)) continue;   // seller won't sell/ship to you
-      const listed = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(e.textContent)).find(v => !isNaN(v));
-      const vat = typeof cmfVatFactor === "function" ? cmfVatFactor(row) : 1;   // VAT some EU sellers add on top
+      const listed = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(cmfPriceText(e))).find(v => !isNaN(v));
+      const vat = cmfVatFactor(row);   // VAT some EU sellers add on top
       const price = listed == null ? NaN : Math.round(listed * vat * 100) / 100;
       const avail = parseInt(row.querySelector(".item-count")?.textContent || "0", 10);
       if (isNaN(price) || (avail && avail < qty)) continue;

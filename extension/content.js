@@ -59,6 +59,54 @@ function cmfCantBuy(row) {
   return false;
 }
 
+// ---------- prices and VAT ----------
+// Some sellers' prices carry a small raised 1 ("£0.22¹"): VAT is added on top.
+// Its digit can run into the price text ("£0.221"), so read prices through this:
+// the text without the marker, cut after the two decimals.
+function cmfPriceText(el) {
+  if (!el) return "";
+  const copy = el.cloneNode(true);
+  copy.querySelectorAll("sup").forEach(s => s.replaceWith(" "));
+  return copy.textContent.replace(/([£€$]\s?\d[\d.,]*?[.,]\d{2})1(?!\d)/g, "$1 ");
+}
+
+function cmfHasVatMark(row) {
+  if ([...row.querySelectorAll("sup")].some(s => /^\s*\(?[1¹]\)?\s*$/.test(s.textContent))) return true;
+  return [...row.querySelectorAll(".price-container, .color-primary")]
+    .some(e => /\d\s*¹|[£€$]\s?\d[\d.,]*?[.,]\d{2}\s*1(?!\d)/.test(e.textContent));
+}
+
+const VAT_DEFAULT = 20;   // UK rate, used when the page doesn't give a percentage
+const vatPercentIn = t => {
+  const m = t.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  const pct = m ? parseFloat(m[1].replace(",", ".")) : NaN;
+  return pct > 0 && pct < 50 ? pct : VAT_DEFAULT;
+};
+// The rate from the page's footnote for the marker ("¹ … VAT …"), looked up once per page
+const vatNotes = new WeakMap();
+function vatFootnotePercent(doc) {
+  if (!vatNotes.has(doc)) {
+    const note = [...doc.querySelectorAll("p, small, li, div, span, td")].find(e =>
+      !e.closest(".article-row") && e.textContent.length < 400 &&
+      /^\s*\(?[1¹]/.test(e.textContent) && /\bVAT\b/i.test(e.textContent));
+    vatNotes.set(doc, note ? vatPercentIn(note.textContent.replace(/^\s*\(?[1¹]\)?/, "")) : VAT_DEFAULT);
+  }
+  return vatNotes.get(doc);
+}
+
+// What to multiply an offer's listed price by to include VAT (e.g. 1.2), or 1 if
+// none is added: the raised 1, or a notice spelled out in the row or its tooltips
+function cmfVatFactor(row) {
+  if (cmfHasVatMark(row)) return 1 + vatFootnotePercent(row.ownerDocument) / 100;
+  const bits = [row.textContent || "", ...labels(row)];
+  for (const t of bits) {
+    if (!/\bVAT\b/i.test(t) || /incl(uded|uding|\.)?\s*(\d+\s*%\s*)?VAT/i.test(t)) continue;
+    if (!/additional|on top|in addition|extra|plus|have to pay|will pay|you'?ll pay/i.test(t)) continue;
+    return 1 + vatPercentIn(t) / 100;
+  }
+  return 1;
+}
+
 const ROW_SELECTORS = [".article-row", "[id^='articleRow']", ".table-body > .row"];
 let settings = { ...DEFAULTS };
 let lastMatches = [];
@@ -108,7 +156,7 @@ function readRow(row) {
 
   const priceEl = row.querySelector(".price-container, .col-offer .price, [class*='price']");
   // The offer box can hold the price and the P&P together ("£4.89£1.97"): split them
-  const rawPrice = priceEl ? priceEl.textContent.trim() : "";
+  const rawPrice = cmfPriceText(priceEl).trim();
   const amounts = rawPrice.match(/[£€$]\s?\d[\d.,]*\d|[£€$]\s?\d|\d[\d.,]*\s?[£€$]/g) || [];
   const priceText = (amounts[0] || rawPrice.split(/\s{2,}|\n/)[0] || "").trim();
   const ppText = (amounts[1] || "").trim();

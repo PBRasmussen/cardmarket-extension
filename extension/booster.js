@@ -4,23 +4,6 @@
 // offer's P&P is worked out for that quantity using the postage tables bundled
 // from mtg-tools (shipdata.js), the same rule as the booster prices app.
 
-// Shared with boosterlist.js (content scripts share one scope).
-// Some EU sellers' offers say you'll pay an additional VAT (usually 20%) on top of
-// the listed price; returns the multiplier (e.g. 1.2), or 1 if there's no such notice.
-function cmfVatFactor(row) {
-  const bits = [row.textContent || ""];
-  for (const e of row.querySelectorAll("[aria-label],[data-bs-original-title],[data-bs-title],[title]"))
-    for (const a of ["aria-label", "data-bs-original-title", "data-bs-title", "title"]) bits.push(e.getAttribute(a) || "");
-  for (const t of bits) {
-    if (!/VAT/i.test(t) || /incl(uded|uding|\.)?\s*(\d+\s*%\s*)?VAT/i.test(t)) continue;
-    if (!/additional|on top|in addition|extra|plus|have to pay|will pay|you'?ll pay/i.test(t)) continue;
-    const m = t.match(/(\d+(?:[.,]\d+)?)\s*%/);
-    const pct = m ? parseFloat(m[1].replace(",", ".")) : 20;
-    if (pct > 0 && pct < 50) return 1 + pct / 100;
-  }
-  return 1;
-}
-
 (() => {
   if (!/\/Products\/Boosters\/[^/?#]+/i.test(location.pathname)) return;
 
@@ -130,7 +113,7 @@ function cmfVatFactor(row) {
     // Some rows have other highlighted bits before the price: take the first one holding money,
     // and try again next time rather than remembering a failure
     if (!row.dataset.cmfPrice || row.dataset.cmfPrice === "NaN") {
-      const p = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(e.textContent)).find(v => !isNaN(v));
+      const p = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(cmfPriceText(e))).find(v => !isNaN(v));
       // Price as you'd pay it: add the VAT some EU sellers charge on top
       const vat = cmfVatFactor(row);
       row.dataset.cmfVat = String(vat);
