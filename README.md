@@ -17,7 +17,7 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 - **♥?** next to any seller: how many of your wants they have.
 
 **Boosters**
-- Booster pages: English only, optional **UK sellers only**, a **Buying N** quantity filter, real P&P per pack for that quantity and a default **cheapest per pack** sort (loads every offer first).
+- Booster pages: English only, optional **UK sellers only**, a **Buying N** quantity filter, real P&P per pack for that quantity (marked ≈ above 10 packs, where the postage data runs out), VAT that some EU sellers add included, a seller's separate listings combined, and a default **cheapest per pack** sort (loads every offer first).
 - Booster lists: hides non-standard boosters (welcome, promo, sample, prerelease, Secret Lair…; editable in the popup) and a **Real price** button showing the cheapest single English pack including P&P.
 
 **Want lists**
