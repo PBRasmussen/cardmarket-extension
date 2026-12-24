@@ -107,6 +107,22 @@ function cmfVatFactor(row) {
   return 1;
 }
 
+// ---------- want-list filter (&idWantslist=ID) helpers ----------
+// Total results a page reports ("123 Hits"), or null
+function cmfHits(doc) {
+  const m = (doc.body?.textContent || "").match(/(\d[\d,.]*)\s+Hits/i);
+  return m ? parseInt(m[1].replace(/[,.]/g, ""), 10) : null;
+}
+// Cardmarket ignores the filter for an empty want list and returns everything:
+// a "filtered" result about as big as the unfiltered one means that happened
+function cmfListIgnored(allHits, listHits) {
+  return allHits > 20 && listHits != null && listHits >= allHits * 0.9;
+}
+// Cardmarket's bot check / block page instead of the real one
+function cmfBlocked(res, doc) {
+  return res.status === 403 || res.status === 429 || /just a moment|attention required/i.test(doc.title);
+}
+
 const ROW_SELECTORS = [".article-row", "[id^='articleRow']", ".table-body > .row"];
 let settings = { ...DEFAULTS };
 let lastMatches = [];

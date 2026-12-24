@@ -112,8 +112,10 @@
 
   async function fetchDoc(url) {
     const res = await fetch(url, { credentials: "include" });
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    if (cmfBlocked(res, doc)) throw Object.assign(new Error("blocked"), { blocked: true });
     if (!res.ok) throw new Error("HTTP " + res.status);
-    return new DOMParser().parseFromString(await res.text(), "text/html");
+    return doc;
   }
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const money = t => {
@@ -125,15 +127,10 @@
     return parseFloat(v.replace(/,/g, ""));
   };
 
-  const hitsOf = doc => {
-    const m = (doc.body?.textContent || "").match(/(\d[\d,.]*)\s+Hits/i);
-    return m ? parseInt(m[1].replace(/[,.]/g, ""), 10) : null;
-  };
-
   async function mergeWants(allLists) {
     // Empty want lists make Cardmarket ignore the filter and return everything
     const lists = allLists.filter(l => l.count !== 0);
-    const baseHits = hitsOf(document);
+    const baseHits = cmfHits(document);
     const first = document.querySelector(ROW_SEL);
     if (!first) return false;
     container = first.parentElement;
@@ -146,7 +143,7 @@
     status.textContent = `Finding this seller's offers on your want lists… (0 of ${lists.length})`;
 
     const merged = new Map();
-    let failed = 0, guarded = 0;
+    let failed = 0, guarded = 0, blocked = false;
     const emptySkipped = allLists.length - lists.length;
     for (let i = 0; i < lists.length; i++) {
       status.textContent = `Finding this seller's offers on your want lists… (${i + 1} of ${lists.length})`;
@@ -159,8 +156,7 @@
           if (page > 1) u.searchParams.set("site", page);
           const doc = await fetchDoc(u.toString());
           // Safety net: if the "filtered" result is as big as the unfiltered page, the list was ignored
-          const h = hitsOf(doc);
-          if (page === 1 && baseHits && baseHits > 20 && h != null && h >= baseHits * 0.9) { guarded++; break; }
+          if (page === 1 && cmfListIgnored(baseHits, cmfHits(doc))) { guarded++; break; }
           doc.querySelectorAll(ROW_SEL).forEach(r => {
             const key = r.id || r.textContent.trim().slice(0, 200);
             if (!merged.has(key)) merged.set(key, r);
@@ -169,7 +165,20 @@
           total = info ? info.total : 1;
           await pause(300);
         }
-      } catch { failed++; }
+      } catch (e) {
+        failed++;
+        if (e.blocked) { blocked = true; failed = lists.length - i; break; }   // stop asking
+      }
+    }
+
+    // Nothing to show because of errors: leave the seller's own offers in place
+    if (failed && !merged.size) {
+      delete document.documentElement.dataset.cmfMerged;
+      container.classList.remove("cmf-merging");
+      status.textContent = (blocked ? "Cardmarket wants a human check, so your want lists couldn't be checked"
+                                    : "Your want lists couldn't be loaded") +
+        ". Showing only this page's offers for cards you want; reload to try again.";
+      return true;
     }
 
     let rows = [...merged.values()];

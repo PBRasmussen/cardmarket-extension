@@ -75,7 +75,7 @@
   async function cheapest(w) {
     const u = new URL(w.link.href, location.href);
     u.searchParams.set("language", "1");
-    const ck = `cmf-wp2:${w.key}:${w.minCond}:${w.foil}`;
+    const ck = `cmf-wp3:${w.key}:${w.minCond}:${w.foil}`;
     try { const c = JSON.parse(sessionStorage.getItem(ck) || "null"); if (c) return c; } catch {}
     const res = await fetch(u.toString(), { credentials: "include" });
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
@@ -88,6 +88,7 @@
       if (cmfCantBuy(r)) continue;   // seller won't sell/ship to you
       const labs = labelsOf(r);
       const low = labs.map(l => l.toLowerCase());
+      if (low.some(l => /^(is )?(signed|altered)$/.test(l))) continue;   // never wanted
       if (checkSets && !labs.some(l => w.sets.includes(l))) continue;
       const ci = CONDS.findIndex(c => low.includes(c));
       if (ci > -1 && ci > w.minCond) continue;
@@ -129,7 +130,7 @@
   }
 
   async function check(w, force) {
-    if (force) { try { sessionStorage.removeItem(`cmf-wp2:${w.key}:${w.minCond}:${w.foil}`); } catch {} }
+    if (force) { try { sessionStorage.removeItem(`cmf-wp3:${w.key}:${w.minCond}:${w.foil}`); } catch {} }
     (boxes.get(w.key) || []).forEach(b => (b.querySelector(".cmf-wp-out").textContent = "checking…"));
     try { results.set(w.key, await cheapest(w)); }
     catch { results.set(w.key, { error: "check" }); }
