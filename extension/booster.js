@@ -60,16 +60,48 @@
 
   const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 
+  // The postage tables stop at 500 g (10 packs); above that the real rate is likely higher
+  const MAX_RATED = 10;
+  const approx = () => qty > MAX_RATED;
+
+  const rowSeller = row => (row.querySelector(".seller-name a, .seller-info a, a[href*='/Users/']")?.textContent || "").trim();
+  const rowAvail = row => parseInt(row.querySelector(".item-count")?.textContent || "0", 10) || 0;
+
+  // A seller can list the same booster more than once (e.g. 3 + 3 copies). For a row
+  // without enough copies on its own, top up from that seller's cheapest other listings.
+  // Returns { unit, extra } (average price per pack incl. VAT, packs taken from other
+  // listings) or null if the seller can't supply `qty` in total.
+  function plan(row) {
+    const price = +row.dataset.cmfPrice;
+    if (isNaN(price)) return null;
+    const own = rowAvail(row);
+    if (qty <= 1 || !own || own >= qty) return { unit: price, extra: 0 };
+    const seller = rowSeller(row);
+    if (!seller) return null;
+    const others = [...document.querySelectorAll(".article-row")]
+      .filter(r => r !== row && rowSeller(r) === seller && !isNaN(+r.dataset.cmfPrice) &&
+                   !(typeof cmfCantBuy === "function" && cmfCantBuy(r)))
+      .map(r => ({ price: +r.dataset.cmfPrice, avail: rowAvail(r) || 1 }))
+      .sort((a, b) => a.price - b.price);
+    let need = qty - own, cost = price * own;
+    for (const o of others) {
+      if (need <= 0) break;
+      const take = Math.min(need, o.avail);
+      cost += take * o.price; need -= take;
+    }
+    return need > 0 ? null : { unit: cost / qty, extra: qty - own };
+  }
+
   let sortMode = "perpack";   // "perpack" (cheapest per pack incl. P&P) | "cardmarket"
   let rowCounter = 0;
 
   // Per-pack cost (price + share of postage) for the chosen quantity; null if no rate
   function perPack(row) {
     if (typeof cmfCantBuy === "function" && cmfCantBuy(row)) return null;   // can't be bought: sort last
-    const price = +row.dataset.cmfPrice;
-    if (isNaN(price)) return null;
-    const post = postage(rowCountry(row), price, qty);
-    return post == null ? null : price + post / qty;
+    const p = plan(row);
+    if (!p) return null;
+    const post = postage(rowCountry(row), p.unit, qty);
+    return post == null ? null : p.unit + post / qty;
   }
 
   function processRow(row) {
@@ -81,26 +113,33 @@
     // Some rows have other highlighted bits before the price: take the first one holding money,
     // and try again next time rather than remembering a failure
     if (!row.dataset.cmfPrice || row.dataset.cmfPrice === "NaN") {
-      const p = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(e.textContent)).find(v => !isNaN(v));
-      row.dataset.cmfPrice = String(p ?? NaN);
+      const p = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(cmfPriceText(e))).find(v => !isNaN(v));
+      // Price as you'd pay it: add the VAT some EU sellers charge on top
+      const vat = cmfVatFactor(row);
+      row.dataset.cmfVat = String(vat);
+      row.dataset.cmfPrice = String(p == null ? NaN : Math.round(p * vat * 100) / 100);
       if (!row.dataset.cmfPp1) row.dataset.cmfPp1 = String(money(ppSpans[0].textContent));
     }
-    const price = +row.dataset.cmfPrice, pp1 = +row.dataset.cmfPp1;
-    const avail = parseInt(row.querySelector(".item-count")?.textContent || "0", 10);
-    row.classList.toggle("cmf-qty-short", qty > 1 && avail > 0 && avail < qty);
-    if (isNaN(price)) return;
+    const pp1 = +row.dataset.cmfPp1, vat = +row.dataset.cmfVat || 1;
+    const p = plan(row);
+    row.classList.toggle("cmf-qty-short", qty > 1 && rowAvail(row) > 0 && !isNaN(+row.dataset.cmfPrice) && !p);
+    if (!p) return;
+    const price = p.unit;
 
     // Cardmarket's list P&P isn't the real cost (e.g. £1.88 shown, £21.69 charged),
     // so the real postage is shown for 1 as well
     const sym = (ppSpans[0].textContent.match(/[£€$]/) || ["£"])[0];
     const fmt = v => `${sym}${v.toFixed(2)}`;
     const post = postage(rowCountry(row), price, qty);
+    const ap = approx() ? "≈" : "";
+    const notes = [vat > 1 ? `incl. ${Math.round((vat - 1) * 100)}% VAT` : "",
+                   p.extra ? `${p.extra} of them from their other listing(s)` : ""].filter(Boolean).join(", ");
     for (const s of ppSpans) {
       if (post == null) { setText(s, `${isNaN(pp1) ? "" : fmt(pp1) + " · "}no postage rate for ${qty}`); continue; }
-      setText(s, qty === 1 ? `${fmt(post)} P&P` : `${fmt(post / qty)} P&P each (${fmt(post)} for ${qty})`);
+      setText(s, qty === 1 ? `${fmt(post)} P&P` : `${ap}${fmt(post / qty)} P&P each (${ap}${fmt(post)} for ${qty})`);
       let each = s.parentElement.querySelector(".cmf-each");
       if (!each) { each = document.createElement("span"); each.className = "cmf-each"; s.parentElement.appendChild(each); }
-      setText(each, `${fmt(price + post / qty)} per booster incl. P&P`);
+      setText(each, `${ap}${fmt(price + post / qty)} per booster incl. P&P${notes ? ` (${notes})` : ""}`);
     }
   }
 
@@ -125,7 +164,8 @@
     if (!note) return;
     const n = document.querySelectorAll(".article-row:not(.cmf-qty-short)").length;
     const order = sortMode === "perpack" ? "cheapest per pack incl. P&P" : "Cardmarket's order";
-    note.textContent = extra || `${n} offer${n === 1 ? "" : "s"}${qty > 1 ? ` with ${qty}+ available` : ""} · sorted by ${order} · real P&P for ${qty} to the UK (postage data ${CMF_SHIP.updated})`;
+    note.textContent = extra || `${n} offer${n === 1 ? "" : "s"}${qty > 1 ? ` with ${qty}+ available (a seller's listings combined)` : ""} · sorted by ${order} · real P&P for ${qty} to the UK (postage data ${CMF_SHIP.updated})` +
+      (approx() ? ` · ≈ postage data only goes up to ${MAX_RATED} packs, so above that it's an estimate and probably low` : "");
   }
 
   // Cheapest-per-pack needs every offer, so keep pressing Cardmarket's own

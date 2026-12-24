@@ -3,7 +3,7 @@
 // English offer that matches that want (its sets, minimum condition and foil
 // setting), and "Check all" does every card and totals the list. You can set a
 // target price per card; it's highlighted when the cheapest offer is at or below it.
-// Prices are per card, before P&P. Nothing is fetched until you tap.
+// Prices are per card, including any VAT added on top, before P&P. Nothing is fetched until you tap.
 
 (() => {
   function cmfCantBuyLocal(row) {
@@ -75,7 +75,7 @@
   async function cheapest(w) {
     const u = new URL(w.link.href, location.href);
     u.searchParams.set("language", "1");
-    const ck = `cmf-wp:${w.key}:${w.minCond}:${w.foil}`;
+    const ck = `cmf-wp3:${w.key}:${w.minCond}:${w.foil}`;
     try { const c = JSON.parse(sessionStorage.getItem(ck) || "null"); if (c) return c; } catch {}
     const res = await fetch(u.toString(), { credentials: "include" });
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
@@ -88,14 +88,17 @@
       if (cmfCantBuy(r)) continue;   // seller won't sell/ship to you
       const labs = labelsOf(r);
       const low = labs.map(l => l.toLowerCase());
+      if (low.some(l => /^(is )?(signed|altered)$/.test(l))) continue;   // never wanted
       if (checkSets && !labs.some(l => w.sets.includes(l))) continue;
       const ci = CONDS.findIndex(c => low.includes(c));
       if (ci > -1 && ci > w.minCond) continue;
       const isFoil = low.includes("foil");
       if ((w.foil === "Y" && !isFoil) || (w.foil === "N" && isFoil)) continue;
-      const price = [...r.querySelectorAll(".price-container, .color-primary")].map(e => money(e.textContent)).find(v => !isNaN(v));
-      if (isNaN(price)) continue;
-      if (!best || price < best.price) best = { price, set: labs.find(l => w.sets.includes(l)) || "", cond: ci > -1 ? CONDS[ci] : "" };
+      const listed = [...r.querySelectorAll(".price-container, .color-primary")].map(e => money(cmfPriceText(e))).find(v => !isNaN(v));
+      if (listed == null) continue;
+      const vat = cmfVatFactor(r);   // compare what you'd pay, including VAT added on top
+      const price = Math.round(listed * vat * 100) / 100;
+      if (!best || price < best.price) best = { price, vat, set: labs.find(l => w.sets.includes(l)) || "", cond: ci > -1 ? CONDS[ci] : "" };
     }
     const out = best || { error: "none" };
     try { sessionStorage.setItem(ck, JSON.stringify(out)); } catch {}
@@ -121,13 +124,13 @@
       else {
         out.textContent = `${fmt(r.price)}${w.amount > 1 ? ` × ${w.amount} = ${fmt(r.price * w.amount)}` : ""}` +
           (target ? (r.price <= target ? ` · ✓ at/below your ${fmt(target)} target` : ` · target ${fmt(target)}`) : "");
-        out.title = [r.set, r.cond].filter(Boolean).join(" · ");
+        out.title = [r.set, r.cond, r.vat > 1 ? `incl. ${Math.round((r.vat - 1) * 100)}% VAT` : ""].filter(Boolean).join(" · ");
       }
     }
   }
 
   async function check(w, force) {
-    if (force) { try { sessionStorage.removeItem(`cmf-wp:${w.key}:${w.minCond}:${w.foil}`); } catch {} }
+    if (force) { try { sessionStorage.removeItem(`cmf-wp3:${w.key}:${w.minCond}:${w.foil}`); } catch {} }
     (boxes.get(w.key) || []).forEach(b => (b.querySelector(".cmf-wp-out").textContent = "checking…"));
     try { results.set(w.key, await cheapest(w)); }
     catch { results.set(w.key, { error: "check" }); }

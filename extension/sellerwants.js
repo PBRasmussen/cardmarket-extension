@@ -10,18 +10,30 @@
   const [, lang = "en", game = "Magic"] = location.pathname.split("/");
 
   async function sellerWants(seller) {
-    const ck = `cmf-sw:${seller}`;
+    const ck = `cmf-sw2:${seller}`;
     try { const c = JSON.parse(sessionStorage.getItem(ck) || "null"); if (c) return c; } catch {}
     const { wants } = await browser.storage.local.get("wants");
     const lists = (wants?.listsInfo || []).filter(l => l.count !== 0);
     if (!lists.length) return { error: "nolists" };
     const found = new Set();
+    let allHits = null;   // the seller's singles without any filter, fetched only if needed
     for (const l of lists) {
       const u = new URL(`/${lang}/${game}/Users/${encodeURIComponent(seller)}/Offers/Singles`, location.origin);
       u.searchParams.set("idWantslist", l.id);
       const res = await fetch(u.toString(), { credentials: "include" });
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
-      if (!res.ok || /just a moment/i.test(doc.title)) return { error: "check" };
+      if (!res.ok || cmfBlocked(res, doc)) return { error: "check" };
+      const hits = cmfHits(doc);
+      if (hits > 20) {   // suspiciously many: has the list been emptied, so the filter was ignored?
+        if (allHits == null) {
+          await new Promise(r => setTimeout(r, 300));
+          const rAll = await fetch(u.origin + u.pathname, { credentials: "include" });
+          const dAll = new DOMParser().parseFromString(await rAll.text(), "text/html");
+          if (!rAll.ok || cmfBlocked(rAll, dAll)) return { error: "check" };
+          allHits = cmfHits(dAll) ?? 0;
+        }
+        if (cmfListIgnored(allHits, hits)) continue;
+      }
       const add = d => d.querySelectorAll(".article-row").forEach(r => found.add(r.id || r.textContent.trim().slice(0, 120)));
       add(doc);
       // More than one page of matches for this list: fetch the rest (up to 5 pages)

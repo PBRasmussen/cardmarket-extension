@@ -53,7 +53,7 @@
     const u = new URL(href, location.href);
     u.searchParams.set("language", "1");
     if (ukOnly) u.searchParams.set("sellerCountry", "13");
-    const key = `cmf-real:${u.pathname}${u.search}:${qty}`;
+    const key = `cmf-real3:${u.pathname}${u.search}:${qty}`;
     try { const c = JSON.parse(sessionStorage.getItem(key) || "null"); if (c) return c; } catch {}
 
     const res = await fetch(u.toString(), { credentials: "include" });
@@ -65,7 +65,9 @@
     let best = null, offers = 0;
     for (const row of doc.querySelectorAll(".article-row")) {
       if (cmfCantBuy(row)) continue;   // seller won't sell/ship to you
-      const price = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(e.textContent)).find(v => !isNaN(v));
+      const listed = [...row.querySelectorAll(".price-container, .color-primary")].map(e => money(cmfPriceText(e))).find(v => !isNaN(v));
+      const vat = cmfVatFactor(row);   // VAT some EU sellers add on top
+      const price = listed == null ? NaN : Math.round(listed * vat * 100) / 100;
       const avail = parseInt(row.querySelector(".item-count")?.textContent || "0", 10);
       if (isNaN(price) || (avail && avail < qty)) continue;
       offers++;
@@ -73,7 +75,7 @@
       const post = postage(country, price, qty);
       if (post == null) continue;
       const each = price + post / qty;
-      if (!best || each < best.each) best = { each, price, post, country };
+      if (!best || each < best.each) best = { each, price, post, country, vat };
     }
     const out = best ? { ...best, offers } : { error: offers ? "norate" : "none" };
     try { sessionStorage.setItem(key, JSON.stringify(out)); } catch {}
@@ -117,7 +119,7 @@
           else if (r.error === "norate") out.textContent = "No postage rate for these sellers";
           else {
             out.textContent = `£${r.each.toFixed(2)}/pack incl. P&P${qty > 1 ? ` (buying ${qty})` : ""} · ${r.country}`;
-            out.title = `£${r.price.toFixed(2)} + £${r.post.toFixed(2)} P&P${qty > 1 ? ` for ${qty}` : ""} · checked the first ${r.offers} ${where} offers`;
+            out.title = `£${r.price.toFixed(2)}${r.vat > 1 ? ` (incl. ${Math.round((r.vat - 1) * 100)}% VAT)` : ""} + £${r.post.toFixed(2)} P&P${qty > 1 ? ` for ${qty}` : ""} · checked the first ${r.offers} ${where} offers`;
             btn.remove();
           }
         } catch {

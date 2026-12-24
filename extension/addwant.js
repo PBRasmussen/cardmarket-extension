@@ -157,6 +157,12 @@ function cmfWantButton(productUrl, cardName, extraClass) {
         try {
           await cmfSubmitWant(info, list && list.id);
           await browser.storage.local.set({ lastWantList: list ? list.id : null });
+          // The list isn't empty any more: Wants only and ♥? skip lists they think are empty
+          if (list) {
+            const { wants } = await browser.storage.local.get("wants");
+            const saved = wants?.listsInfo?.find(l => l.id === list.id);
+            if (saved) { saved.count = (saved.count || 0) + 1; await browser.storage.local.set({ wants }); }
+          }
           flash(list ? `♥ Added to ${list.name}` : "♥ Added", 2500);
           // Update the saved wants after the confirmation has been seen
           // (this also hides ♡ Want on every offer of this card)
