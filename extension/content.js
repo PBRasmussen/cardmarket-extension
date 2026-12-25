@@ -489,7 +489,7 @@ new MutationObserver(muts => {
 
 browser.storage.local.get(DEFAULTS).then(s => { settings = s; rebuildWants(); setPrehide(); apply(); });
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local") return;
+  if (area !== "local" || !Object.keys(changes).some(k => k in DEFAULTS)) return;
   for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
   if ("wants" in changes) rebuildWants();
   setPrehide();

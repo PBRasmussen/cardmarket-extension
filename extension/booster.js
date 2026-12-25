@@ -163,7 +163,7 @@ function cmfPostage(countryName, price, n, vat = 1) {
   const processAll = () => { document.querySelectorAll(".article-row").forEach(processRow); sortRows(); };
 
   function paintNote(extra) {
-    const note = document.querySelector("#cmf-qtybar .cmf-qty-note");
+    const note = document.querySelector("#cmf-qtybar .cmf-qty-note:not(.cmf-bs-status)");
     if (!note) return;
     const n = document.querySelectorAll(".article-row:not(.cmf-qty-short)").length;
     const order = sortMode === "perpack" ? "cheapest per pack incl. P&P" : "Cardmarket's order";
@@ -182,6 +182,7 @@ function cmfPostage(countryName, price, n, vat = 1) {
   async function loadAll() {
     if (loadingAll) return;
     loadingAll = true;
+    document.documentElement.dataset.cmfLoadingOffers = "1";   // boostersellers.js waits for this
     for (let i = 0; i < 40; i++) {
       const btn = loadMoreBtn();
       if (!btn) break;
@@ -193,6 +194,7 @@ function cmfPostage(countryName, price, n, vat = 1) {
       await new Promise(r => setTimeout(r, 400));
     }
     loadingAll = false;
+    delete document.documentElement.dataset.cmfLoadingOffers;
     processAll();
     paintNote();
   }
