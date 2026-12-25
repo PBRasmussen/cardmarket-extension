@@ -165,11 +165,13 @@ function cmfWantButton(productUrl, cardName, extraClass) {
           }
           flash(list ? `♥ Added to ${list.name}` : "♥ Added", 2500);
           // Update the saved wants after the confirmation has been seen
-          // (this also hides ♡ Want on every offer of this card)
+          // (this also hides ♡ Want on every offer of this printing)
           setTimeout(async () => {
             const { wants } = await browser.storage.local.get("wants");
-            if (wants && cardName && !wants.names.includes(cardName)) {
-              wants.names.push(cardName);
+            const entry = cmfWantEntry(cardName, productUrl);
+            if (wants && cardName && !cmfIsWanted(cmfWantIndex(wants), entry.n, entry.p)) {
+              if (!wants.names.includes(cardName)) wants.names.push(cardName);
+              wants.entries?.push(entry);
               await browser.storage.local.set({ wants });
             }
           }, 2500);

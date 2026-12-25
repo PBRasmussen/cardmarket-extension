@@ -25,8 +25,15 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 **Other sealed products** (boxes, bundles, decks, sleeves…)
 - The same as booster pages: VAT and real P&P included, **Buying N**, cheapest first, combined-order sellers, and **Real price** on their lists. Postage uses an estimated weight (marked ≈), which you can correct on the product's page.
 
+**Price history and targets** (sealed products)
+- The cheapest price for one, including VAT and P&P, is remembered whenever a product's prices are read: "down £6.00 since 18 Dec". Set a target on the product's page and anything at or below it turns green, on lists too.
+
 **Want lists**
+- **Best sellers**: after **Check all prices**, sellers ranked by how many of the list they have, with the total including estimated P&P.
+- Cards are matched by printing, not just by name.
 - **Price** per card / **Check all prices** with a total (cheapest English offer matching the want's sets, condition and foil), plus per-card target prices.
+
+**Backup and restore** is on the extension's options page, to move your presets, targets, weights and settings between devices.
 
 Postage rates come from Cardmarket's shipping cost data and are bundled in `extension/shipdata.js`; refresh them with `node tools/update-shipping.mjs`.
 

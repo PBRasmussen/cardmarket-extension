@@ -1,15 +1,13 @@
 // Cardmarket Listing Filter — "Wants only" filter
 // Reads every want list on the logged-in account (/<lang>/<game>/Wants),
-// combines their card names, and stores them so content.js can match offers.
+// and stores which cards and printings are on them so content.js can match offers.
 
 (() => {
   const MAX_AGE = 12 * 60 * 60 * 1000; // refresh automatically after 12h
   const [, lang = "en", game = "Magic"] = location.pathname.split("/");
   const base = `${location.origin}/${lang}/${game}`;
 
-  const normName = t => (t || "")
-    .replace(/\s*\((v\.\s*\d+|version\s*\d+)\)/ig, "")
-    .replace(/\s+/g, " ").trim().toLowerCase();
+  const normName = cmfCardName;
 
   async function getDoc(url) {
     const res = await fetch(url, { credentials: "include" });
@@ -39,6 +37,7 @@
     }
 
     const names = new Set();
+    const entries = new Map();   // by printing: see wantmatch.js
     const listCounts = {};
     for (let i = 0; i < listUrls.length; i++) {
       onProgress?.(`Reading want list ${i + 1} of ${listUrls.length}…`);
@@ -57,6 +56,11 @@
           const n = normName(a.textContent);
           if (n && n.length > 1) { names.add(n); listCounts[listId] = (listCounts[listId] || 0) + 1; }
         });
+        const read = cmfReadWants(doc);
+        const found = read.length ? read.map(w => cmfWantEntry(w.name, w.link.getAttribute("href"), w.sets))
+          : [...doc.querySelectorAll("a[href*='/Products/Singles/'], a[href*='/Cards/']")]
+              .filter(a => normName(a.textContent).length > 1).map(a => cmfWantEntry(a.textContent, a.getAttribute("href")));
+        found.forEach(e => entries.set(JSON.stringify(e), e));
         // follow pagination inside a long list, if any
         const next = [...doc.querySelectorAll("a[href]")].find(a =>
           /next|chevron-right|›|»/i.test((a.getAttribute("aria-label") || "") + a.innerHTML) &&
@@ -70,7 +74,7 @@
       const id = u.match(/\/Wants\/(\d+)/)[1];
       return { id, name: listNames[id] || `List ${id}`, count: listCounts[id] || 0 };
     });
-    const wants = { names: [...names], lists: listUrls.length, listsInfo, updated: Date.now() };
+    const wants = { names: [...names], entries: [...entries.values()], lists: listUrls.length, listsInfo, updated: Date.now() };
     await browser.storage.local.set({ wants });
     return wants;
   }
@@ -162,8 +166,8 @@
     paint(wantsOnly);
     info.textContent = describe(wants);
     if (wantsOnly) ensureFresh(false);
-    // Older saved data has no list names yet: fetch them once
-    if (wants && (!wants.listsInfo || wants.listsInfo.some(l => /^(view|edit)\b|\//i.test(l.name) || l.count === undefined))) ensureFresh(true);
+    // Older saved data has no list names or printings yet: fetch them once
+    if (wants && (!wants.entries || !wants.listsInfo || wants.listsInfo.some(l => /^(view|edit)\b|\//i.test(l.name) || l.count === undefined))) ensureFresh(true);
 
     chip.onclick = async () => {
       const { wantsOnly: cur = false } = await browser.storage.local.get("wantsOnly");

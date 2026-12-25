@@ -3,24 +3,13 @@
 // English offer that matches that want (its sets, minimum condition and foil
 // setting), and "Check all" does every card and totals the list. You can set a
 // target price per card; it's highlighted when the cheapest offer is at or below it.
-// Prices are per card, including any VAT added on top, before P&P. Nothing is fetched until you tap.
+// Prices are per card, including any VAT added on top, before P&P. The offers seen along
+// the way also rank the sellers who have the most of the list ("Best sellers").
+// Nothing is fetched until you tap.
 
 (() => {
-  function cmfCantBuyLocal(row) {
-    for (const e of row.querySelectorAll("[aria-label],[data-bs-original-title],[data-bs-title],[title]")) {
-      const t = (e.getAttribute("aria-label") || "") + " " + (e.getAttribute("data-bs-original-title") || "") + " " +
-                (e.getAttribute("data-bs-title") || "") + " " + (e.getAttribute("title") || "");
-      if (/cannot buy|does not ship to your country/i.test(t)) return true;
-    }
-    return false;
-  }
-  const cmfCantBuy = cmfCantBuyLocal;
-
   if (!/\/Wants\/\d+\/?$/.test(location.pathname)) return;
   const listId = location.pathname.match(/\/Wants\/(\d+)/)[1];
-
-  const CONDS = ["mint", "near mint", "excellent", "good", "light played", "played", "poor"];
-  const ABBR = { MT: 0, NM: 1, EX: 2, GD: 3, LP: 4, PL: 5, PO: 6 };
 
   const money = t => {
     const m = (t || "").match(/[£€$]\s?\d[\d.,]*|\d[\d.,]*\s?[£€$]/);
@@ -31,66 +20,51 @@
     else v = v.replace(/[.,]/g, "");
     return parseFloat(v);
   };
-  const labelsOf = el => [...el.querySelectorAll("[aria-label],[data-bs-original-title],[title]")]
-    .map(e => (e.getAttribute("aria-label") || e.getAttribute("data-bs-original-title") || e.getAttribute("title") || "").trim());
   const fmt = v => `£${v.toFixed(2)}`;
 
-  // ---- read one want (desktop table row or phone accordion item) ----
-  function readWant(el) {
-    const link = el.querySelector("a[href*='/Cards/'], a[href*='/Products/Singles/']");
-    if (!link) return null;
-    const desktop = el.tagName === "TR";
-    const cells = desktop ? [...el.children] : [];
-    const amount = parseInt((desktop ? el.querySelector("td.amount") : el.querySelector(".want-amount"))?.textContent || "1", 10) || 1;
-    // Sets: the icons in the expansion cell / the "Expansion" entry
-    let setBox = desktop ? el.querySelector("td.expansion") : null;
-    let condText = desktop ? el.querySelector("td.condition")?.textContent : "";
-    let foilText = desktop ? (cells[7]?.textContent || "") : "";
-    if (!desktop) {
-      const dts = [...el.querySelectorAll(".wants-descriptionList dt")];
-      const dd = name => dts.find(t => new RegExp(`^${name}`, "i").test(t.textContent.trim()))?.nextElementSibling;
-      setBox = dd("Expansion");
-      condText = dd("Min. Condition")?.textContent || "";
-      const fd = dd("Foil");
-      foilText = fd ? (fd.textContent + " " + labelsOf(fd).join(" ")) : "";
-    }
-    const sets = setBox ? labelsOf(setBox).filter(Boolean) : [];
-    // Page text runs together ("≥EXExcellent"): look for the full name first
-    const ct = (condText || "").toLowerCase();
-    const full = ["light played", "near mint", "excellent", "played", "mint", "good", "poor"].find(n => ct.includes(n));
-    const cm = (condText || "").match(/(MT|NM|EX|GD|LP|PL|PO)/);
-    const minCond = full ? CONDS.indexOf(full) : cm ? ABBR[cm[1]] : 6;
-    const foil = /\bY\b|yes/i.test(foilText.trim()) ? "Y" : /^\s*N\s*$|no/i.test(foilText.trim()) ? "N" : "Any";
-    const name = link.textContent.trim();
-    return { el, link, name, amount, sets, minCond, foil, key: `${listId}|${link.pathname}|${sets.join("/")}` };
+  const wants = () => cmfReadWants(document).map(w => ({ ...w, key: `${listId}|${w.link.pathname}|${w.sets.join("/")}` }));
+
+  async function getDoc(u) {
+    const res = await fetch(u.toString(), { credentials: "include" });
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    return !res.ok || cmfBlocked(res, doc) ? null : doc;
   }
 
-  function wants() {
-    const rows = [...document.querySelectorAll("table.data-table tbody tr")];
-    const items = [...document.querySelectorAll(".accordion-item")].filter(i => i.querySelector(".wants-descriptionList"));
-    return [...rows, ...items].map(readWant).filter(Boolean);
-  }
+  const cacheKey = w => `cmf-wp4:${w.key}:${w.minCond}:${w.foil}`;
 
   // ---- cheapest matching English offer for a want ----
   async function cheapest(w) {
-    const u = new URL(w.link.href, location.href);
-    u.searchParams.set("language", "1");
-    const ck = `cmf-wp3:${w.key}:${w.minCond}:${w.foil}`;
+    const ck = cacheKey(w);
     try { const c = JSON.parse(sessionStorage.getItem(ck) || "null"); if (c) return c; } catch {}
-    const res = await fetch(u.toString(), { credentials: "include" });
-    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
-    if (!res.ok || /just a moment/i.test(doc.title)) return { error: "check" };
+    // Let Cardmarket filter by condition and foil, so the 50 offers it returns are all
+    // candidates. Every offer is still checked below, in case it ignores one of these.
+    const u = new URL(w.link.href, location.href);
+    const plain = new URL(u);
+    plain.searchParams.set("language", "1");
+    u.searchParams.set("language", "1");
+    if (w.minCond < 6) u.searchParams.set("minCondition", w.minCond + 1);
+    if (w.foil !== "Any") u.searchParams.set("isFoil", w.foil);
+    u.searchParams.set("isSigned", "N");
+    u.searchParams.set("isAltered", "N");
+    let doc = await getDoc(u);
+    if (doc && !doc.querySelector(".article-row")) {   // nothing at all: make sure it wasn't the filters
+      await new Promise(r => setTimeout(r, 700));
+      doc = await getDoc(plain);
+    }
+    if (!doc) return { error: "check" };
     // A want for one specific printing links to that printing's own page, whose
     // offers don't name a set (they're all that set): only check sets on card pages
     const checkSets = w.sets.length && !/\/Products\/Singles\//.test(w.link.pathname);
     let best = null;
-    for (const r of doc.querySelectorAll(".article-row")) {
+    const offers = [];   // [seller, country, price incl. VAT, copies, VAT factor]
+    const rows = doc.querySelectorAll(".article-row");
+    for (const r of rows) {
       if (cmfCantBuy(r)) continue;   // seller won't sell/ship to you
-      const labs = labelsOf(r);
+      const labs = cmfLabelsOf(r);
       const low = labs.map(l => l.toLowerCase());
       if (low.some(l => /^(is )?(signed|altered)$/.test(l))) continue;   // never wanted
       if (checkSets && !labs.some(l => w.sets.includes(l))) continue;
-      const ci = CONDS.findIndex(c => low.includes(c));
+      const ci = CMF_CONDS.findIndex(c => low.includes(c));
       if (ci > -1 && ci > w.minCond) continue;
       const isFoil = low.includes("foil");
       if ((w.foil === "Y" && !isFoil) || (w.foil === "N" && isFoil)) continue;
@@ -98,9 +72,13 @@
       if (listed == null) continue;
       const vat = cmfVatFactor(r);   // compare what you'd pay, including VAT added on top
       const price = Math.round(listed * vat * 100) / 100;
-      if (!best || price < best.price) best = { price, vat, set: labs.find(l => w.sets.includes(l)) || "", cond: ci > -1 ? CONDS[ci] : "" };
+      if (!best || price < best.price) best = { price, vat, set: labs.find(l => w.sets.includes(l)) || "", cond: ci > -1 ? CMF_CONDS[ci] : "" };
+      const seller = [...r.querySelectorAll("a[href*='/Users/']")].map(a => a.textContent.trim()).find(Boolean);
+      const place = labs.map(l => (l.match(/location:\s*([^<]+)/i) || [])[1]).find(Boolean) || "";
+      if (seller) offers.push([seller, place.trim(), price, parseInt(r.querySelector(".item-count")?.textContent || "1", 10) || 1, vat]);
     }
-    const out = best || { error: "none" };
+    offers.sort((a, b) => a[2] - b[2]);
+    const out = best ? { ...best, offers } : { error: "none", more: rows.length >= 50 };
     try { sessionStorage.setItem(ck, JSON.stringify(out)); } catch {}
     return out;
   }
@@ -120,7 +98,7 @@
       if (!r) { out.textContent = target ? `target ${fmt(target)}` : ""; continue; }
       btn.textContent = "↻";
       if (r.error === "check") out.textContent = "Cardmarket wants a human check — open any page, then retry";
-      else if (r.error === "none") out.textContent = "No matching English offer in the cheapest 50";
+      else if (r.error === "none") out.textContent = r.more ? "No matching English offer in the cheapest 50" : "No matching English offer";
       else {
         out.textContent = `${fmt(r.price)}${w.amount > 1 ? ` × ${w.amount} = ${fmt(r.price * w.amount)}` : ""}` +
           (target ? (r.price <= target ? ` · ✓ at/below your ${fmt(target)} target` : ` · target ${fmt(target)}`) : "");
@@ -130,7 +108,7 @@
   }
 
   async function check(w, force) {
-    if (force) { try { sessionStorage.removeItem(`cmf-wp3:${w.key}:${w.minCond}:${w.foil}`); } catch {} }
+    if (force) { try { sessionStorage.removeItem(cacheKey(w)); } catch {} }
     (boxes.get(w.key) || []).forEach(b => (b.querySelector(".cmf-wp-out").textContent = "checking…"));
     try { results.set(w.key, await cheapest(w)); }
     catch { results.set(w.key, { error: "check" }); }
@@ -169,7 +147,7 @@
     if (!anchor) return;
     bar = document.createElement("div");
     bar.id = "cmf-wpbar";
-    bar.innerHTML = `<button type="button" class="cmf-wp-all">Check all prices</button><span class="cmf-wp-total"></span>`;
+    bar.innerHTML = `<button type="button" class="cmf-wp-all">Check all prices</button><button type="button" class="cmf-wp-sellers" hidden>Best sellers ▾</button><span class="cmf-wp-total"></span><div class="cmf-wp-rank" hidden></div>`;
     anchor.before(bar);
     bar.querySelector(".cmf-wp-all").onclick = async e => {
       const btn = e.currentTarget;
@@ -186,8 +164,69 @@
       }
       btn.disabled = false;
       btn.textContent = "Check all prices";
+      if (rankSellers().length) showSellers(true);
     };
+    bar.querySelector(".cmf-wp-sellers").onclick = () => showSellers(bar.querySelector(".cmf-wp-rank").hidden);
     paintTotal();
+  }
+
+  // ---- best sellers: who has the most of this list, and what it would cost from them ----
+  // Built from the offers already fetched for the prices: no extra requests.
+  const uniqueWants = () => { const seen = new Set(); return wants().filter(w => !seen.has(w.key) && seen.add(w.key)); };
+  function rankSellers() {
+    const sellers = new Map();
+    for (const w of uniqueWants()) {
+      const r = results.get(w.key);
+      if (!r || r.error || !r.offers) continue;
+      for (const [seller, country, price, copies, vat] of r.offers) {   // cheapest first
+        if (!sellers.has(seller)) sellers.set(seller, { seller, country, vat, items: new Map(), cost: 0, cards: 0, extra: 0 });
+        const s = sellers.get(seller);
+        const item = s.items.get(w.key) || { w, n: 0, cost: 0 };
+        const take = Math.min(copies, w.amount - item.n);
+        if (take <= 0) continue;
+        item.n += take; item.cost += take * price;
+        s.items.set(w.key, item);
+        s.cost += take * price; s.cards += take; s.extra += take * (price - r.price);
+      }
+    }
+    for (const s of sellers.values()) {
+      // Weight is an estimate: about 2 g a card plus the envelope
+      s.post = cmfPostage(s.country, s.cost, 1, s.vat, 15 + 2 * s.cards);
+      s.total = s.cost + (s.post || 0);
+    }
+    return [...sellers.values()].filter(s => s.items.size >= 2)
+      .sort((a, b) => b.items.size - a.items.size || b.cards - a.cards || (a.post == null) - (b.post == null) || a.total - b.total);
+  }
+
+  const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function showSellers(open) {
+    const box = document.querySelector("#cmf-wpbar .cmf-wp-rank");
+    const btn = document.querySelector("#cmf-wpbar .cmf-wp-sellers");
+    if (!box) return;
+    box.hidden = !open;
+    btn.textContent = `Best sellers ${open ? "▴" : "▾"}`;
+    if (!open) return;
+    const [, lang, game] = location.pathname.split("/");
+    const all = uniqueWants(), list = rankSellers();
+    box.replaceChildren();
+    if (!list.length) { box.append("No seller has two or more of the cards checked so far."); return; }
+    for (const s of list.slice(0, 20)) {
+      const d = make("details"), sum = make("summary");
+      sum.append(make("b", null, `${s.items.size} of ${all.length}`), ` · ${s.seller}${s.country ? ` (${s.country})` : ""} · `,
+        make("b", null, `${s.post == null ? "" : "≈"}${fmt(s.total)}`),
+        s.post == null ? " + P&P" : ` incl. ≈${fmt(s.post)} P&P`);
+      d.appendChild(sum);
+      const ul = make("ul");
+      for (const { w, n, cost } of s.items.values())
+        ul.appendChild(make("li", null, `${n}× ${w.name}${n < w.amount ? ` (you want ${w.amount})` : ""} · ${fmt(cost)}`));
+      const a = make("a", null, "Everything they have from this list");
+      a.href = `/${lang}/${game}/Users/${encodeURIComponent(s.seller)}/Offers/Singles?idWantslist=${listId}`;
+      const li = make("li"); li.appendChild(a);
+      ul.append(make("li", "cmf-wp-dim", s.extra >= 0.01 ? `${fmt(s.extra)} more than the cheapest offer for each, before P&P` : "The cheapest offer for every one of these"), li);
+      d.appendChild(ul);
+      box.appendChild(d);
+    }
+    box.appendChild(make("div", "cmf-wp-dim", "From the cheapest 50 offers for each card, so sellers may have more than shown. VAT included; P&P is an estimate."));
   }
 
   function paintTotal() {
@@ -204,6 +243,8 @@
         if (targets[w.key] && r.price <= targets[w.key]) hits++;
       }
     }
+    document.querySelector("#cmf-wpbar .cmf-wp-sellers").hidden = !priced;
+    if (!document.querySelector("#cmf-wpbar .cmf-wp-rank").hidden) showSellers(true);
     el.textContent = priced
       ? `Total ${fmt(total)} for ${priced} of ${cards} cards · cheapest English, matching your sets & condition, before P&P${hits ? ` · ${hits} at/below target` : ""}`
       : `${cards} cards · tap Price on a card, or Check all`;

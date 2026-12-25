@@ -33,12 +33,13 @@
   let qty = { boosters: 1, others: 1 }, bySeller = new Map(), skipWords = [];
 
   async function load() {
+    // Without the finder's data (site down), there's still whatever this extension has read itself
     const [[meta, sellers, boosters], stored] = await Promise.all([
       Promise.all(["meta", "sellers", "boosters"].map(async f => {
         const res = await fetch(`${DATA}${f}.json`, { credentials: "omit", referrerPolicy: "no-referrer" });
         if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
         return res.json();
-      })),
+      })).catch(e => { console.warn("[cmf] booster finder data not loaded:", e.message); return [{}, [], []]; }),
       browser.storage.local.get(null)
     ]);
     const at = Date.parse(meta.updated) || 0;
@@ -102,13 +103,26 @@
       if (same) { same[2] += stock; if (price < same[1]) same[1] = price; }
       else found.set(seller, [seller, price, stock, country, vat > 1 ? 1 : 0]);
     }
-    return pounds ? [...found.values()].sort((a, b) => a[1] - b[1]).slice(0, 25) : null;
+    return pounds ? [...found.values()].sort((a, b) => a[1] - b[1]) : null;
   }
 
   function save(s, name, listings) {
-    const b = { name, at: Date.now(), listings };
+    const b = { name, at: Date.now(), listings: listings.slice(0, 25) };
     books.set(s, { ...b, tried: 0, own: true });
     return browser.storage.local.set({ [`bs:${s}`]: b });
+  }
+
+  // Price history: the cheapest for one, incl. VAT and P&P (sealedprices.js)
+  async function record(s, listings, partial) {
+    const category = categoryOf(s), name = s.split("/").pop(), id = `${category}/${name}`;
+    const { sealedWeights } = await browser.storage.local.get({ sealedWeights: {} });
+    const grams = cmfOrderGrams(category, sealedWeights[id] || cmfUnitGrams(category, name), 1);
+    const costs = listings.map(([, price, , country, vat]) => {
+      const post = cmfPostage(countryName(country), price, 1, vat ? 1.2 : 1, grams);
+      return post == null ? Infinity : price + post;
+    });
+    const each = Math.min(...costs);
+    if (isFinite(each)) await cmfRecordPrice(id, each, grams, partial);
   }
 
   // "ok" | "failed" (skipped for now) | "blocked"
@@ -118,7 +132,11 @@
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
     if (cmfBlocked(res, doc)) return "blocked";
     const listings = res.ok ? readListings(doc) : null;
-    if (listings) { await save(s, b.name, listings); return "ok"; }
+    if (listings) {
+      await save(s, b.name, listings);
+      await record(s, listings, doc.querySelectorAll(".article-row").length >= 50);
+      return "ok";
+    }
     // No offers to read: keep the old prices, and don't try this one again for a week
     b.tried = Date.now();
     await browser.storage.local.set({ [`bs:${s}`]: { at: b.at, tried: b.tried, ...(b.own ? { name: b.name, listings: b.listings } : {}) } });
@@ -231,8 +249,7 @@
 
   browser.storage.local.get({ boosterQty: 1, sealedQty: 1 }).then(async s => {
     qty = { boosters: Math.max(1, +s.boosterQty || 1), others: Math.max(1, +s.sealedQty || 1) };
-    try { await load(); index(); }
-    catch (e) { console.warn("[cmf] booster finder data not loaded:", e.message); return; }   // just leave it out
+    await load(); index();
     addAll();
     let t = null;
     new MutationObserver(muts => {
@@ -253,6 +270,10 @@
     if (!new URL(location.href).searchParams.get("sellerCountry")) {   // UK-only pages don't show everyone
       const known = [...books.keys()].find(isThisPage) || slug;
       const listings = readListings(document);
+      // Any other filter in the address (condition, language…) would make the price misleading
+      const filtered = [...new URL(location.href).searchParams].some(([k, v]) => !(k === "language" ? v === "1" : /^(isSigned|isAltered)$/.test(k) ? v === "N" : /^(amount|sortBy|mode)$/.test(k)));
+      const more = document.getElementById("loadMoreButton");
+      if (listings && !filtered) await record(product.category + "/" + product.slug, listings, !!more?.offsetParent);
       if (listings) await save(known, books.get(known)?.name || document.querySelector("h1")?.firstChild?.textContent.trim() || product.slug.replace(/-/g, " "), listings);
     }
     refresh(AUTO_PER_VISIT, true);
