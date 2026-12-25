@@ -1,8 +1,7 @@
-// Cardmarket Listing Filter — TEMPORARY "Copy page info" button
+// Cardmarket Listing Filter — "Copy page info" button (popup option, off by default)
 // Copies a couple of offer rows, the page's VAT/footnote text and how the extension
 // reads them, to paste into a chat when checking the live site's markup.
 // Seller names, form tokens and want-list IDs are left out. Nothing is sent anywhere.
-// To remove: delete this file and its line in manifest.json.
 
 (() => {
   // A row's HTML without our own additions or anything personal
@@ -47,7 +46,6 @@
       width: innerWidth,
       offers: rows.length,
       offersWithMark: marked.length,
-      vatRateUsed: vatFootnotePercent(document),
       notes: notes(),
       rows: sample.map(r => ({ price: readRow(r).price, vatFactor: cmfVatFactor(r), html: cleanRow(r) }))
     }, null, 1);
@@ -84,5 +82,9 @@
     const anchor = first && (first.closest("table, .table, [class*='table']") || first);
     if (anchor) anchor.before(bar); else (document.querySelector("main") || document.body).appendChild(bar);
   }
-  add();
+  const show = on => { if (on) add(); else document.getElementById("cmf-pageinfo")?.remove(); };
+  browser.storage.local.get({ showPageInfo: false }).then(s => show(s.showPageInfo));
+  browser.storage.onChanged.addListener((c, area) => {
+    if (area === "local" && "showPageInfo" in c) show(c.showPageInfo.newValue);
+  });
 })();
