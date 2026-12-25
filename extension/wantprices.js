@@ -11,15 +11,6 @@
   if (!/\/Wants\/\d+\/?$/.test(location.pathname)) return;
   const listId = location.pathname.match(/\/Wants\/(\d+)/)[1];
 
-  const money = t => {
-    const m = (t || "").match(/[£€$]\s?\d[\d.,]*|\d[\d.,]*\s?[£€$]/);
-    if (!m) return NaN;
-    let v = m[0].replace(/[^\d.,]/g, "");
-    const d = Math.max(v.lastIndexOf(","), v.lastIndexOf("."));
-    if (d > -1 && v.length - d - 1 <= 2) v = v.slice(0, d).replace(/[.,]/g, "") + "." + v.slice(d + 1);
-    else v = v.replace(/[.,]/g, "");
-    return parseFloat(v);
-  };
   const fmt = v => `£${v.toFixed(2)}`;
 
   const wants = () => cmfReadWants(document).map(w => ({ ...w, key: `${listId}|${w.link.pathname}|${w.sets.join("/")}` }));
@@ -68,14 +59,12 @@
       if (ci > -1 && ci > w.minCond) continue;
       const isFoil = low.includes("foil");
       if ((w.foil === "Y" && !isFoil) || (w.foil === "N" && isFoil)) continue;
-      const listed = [...r.querySelectorAll(".price-container, .color-primary")].map(e => money(cmfPriceText(e))).find(v => !isNaN(v));
-      if (listed == null) continue;
       const vat = cmfVatFactor(r);   // compare what you'd pay, including VAT added on top
-      const price = Math.round(listed * vat * 100) / 100;
+      const price = cmfAddVat(cmfListedPrice(r), vat);
+      if (isNaN(price)) continue;
       if (!best || price < best.price) best = { price, vat, set: labs.find(l => w.sets.includes(l)) || "", cond: ci > -1 ? CMF_CONDS[ci] : "" };
-      const seller = [...r.querySelectorAll("a[href*='/Users/']")].map(a => a.textContent.trim()).find(Boolean);
-      const place = labs.map(l => (l.match(/location:\s*([^<]+)/i) || [])[1]).find(Boolean) || "";
-      if (seller) offers.push([seller, place.trim(), price, parseInt(r.querySelector(".item-count")?.textContent || "1", 10) || 1, vat]);
+      const seller = cmfRowSeller(r);
+      if (seller) offers.push([seller, cmfRowCountry(r), price, cmfRowStock(r) || 1, vat]);
     }
     offers.sort((a, b) => a[2] - b[2]);
     const out = best ? { ...best, offers } : { error: "none", more: rows.length >= 50 };
@@ -198,7 +187,7 @@
       .sort((a, b) => b.items.size - a.items.size || b.cards - a.cards || (a.post == null) - (b.post == null) || a.total - b.total);
   }
 
-  const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
   function showSellers(open) {
     const box = document.querySelector("#cmf-wpbar .cmf-wp-rank");
     const btn = document.querySelector("#cmf-wpbar .cmf-wp-sellers");
@@ -211,22 +200,22 @@
     box.replaceChildren();
     if (!list.length) { box.append("No seller has two or more of the cards checked so far."); return; }
     for (const s of list.slice(0, 20)) {
-      const d = make("details"), sum = make("summary");
-      sum.append(make("b", null, `${s.items.size} of ${all.length}`), ` · ${s.seller}${s.country ? ` (${s.country})` : ""} · `,
-        make("b", null, `${s.post == null ? "" : "≈"}${fmt(s.total)}`),
+      const d = cmfEl("details"), sum = cmfEl("summary");
+      sum.append(cmfEl("b", null, `${s.items.size} of ${all.length}`), ` · ${s.seller}${s.country ? ` (${s.country})` : ""} · `,
+        cmfEl("b", null, `${s.post == null ? "" : "≈"}${fmt(s.total)}`),
         s.post == null ? " + P&P" : ` incl. ≈${fmt(s.post)} P&P`);
       d.appendChild(sum);
-      const ul = make("ul");
+      const ul = cmfEl("ul");
       for (const { w, n, cost } of s.items.values())
-        ul.appendChild(make("li", null, `${n}× ${w.name}${n < w.amount ? ` (you want ${w.amount})` : ""} · ${fmt(cost)}`));
-      const a = make("a", null, "Everything they have from this list");
+        ul.appendChild(cmfEl("li", null, `${n}× ${w.name}${n < w.amount ? ` (you want ${w.amount})` : ""} · ${fmt(cost)}`));
+      const a = cmfEl("a", null, "Everything they have from this list");
       a.href = `/${lang}/${game}/Users/${encodeURIComponent(s.seller)}/Offers/Singles?idWantslist=${listId}`;
-      const li = make("li"); li.appendChild(a);
-      ul.append(make("li", "cmf-wp-dim", s.extra >= 0.01 ? `${fmt(s.extra)} more than the cheapest offer for each, before P&P` : "The cheapest offer for every one of these"), li);
+      const li = cmfEl("li"); li.appendChild(a);
+      ul.append(cmfEl("li", "cmf-wp-dim", s.extra >= 0.01 ? `${fmt(s.extra)} more than the cheapest offer for each, before P&P` : "The cheapest offer for every one of these"), li);
       d.appendChild(ul);
       box.appendChild(d);
     }
-    box.appendChild(make("div", "cmf-wp-dim", "From the cheapest 50 offers for each card, so sellers may have more than shown. VAT included; P&P is an estimate."));
+    box.appendChild(cmfEl("div", "cmf-wp-dim", "From the cheapest 50 offers for each card, so sellers may have more than shown. VAT included; P&P is an estimate."));
   }
 
   function paintTotal() {

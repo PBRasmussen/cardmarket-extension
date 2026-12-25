@@ -39,6 +39,7 @@
         "https://www.cardmarket.com/*"
       ],
       "js": [
+        "common.js",
         "wantmatch.js",
         "addwant.js",
         "content.js",

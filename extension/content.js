@@ -19,110 +19,6 @@ let wantIndex = cmfWantIndex(null);
 const normName = cmfCardName;
 function rebuildWants() { wantIndex = cmfWantIndex(settings.wants); }
 
-// ---------- shared helpers (used by presets.js / scroll.js too) ----------
-// A single product's page: /Products/Singles/<set>/<card> or /Products/<category>/<product>
-function cmfIsProductPage(path = location.pathname) {
-  return /\/Products\/Singles\/[^/]+\/[^/?#]+/i.test(path) ||
-         /\/Products\/(?!Singles\b|Search\b)[^/]+\/[^/?#]+/i.test(path);
-}
-// A list of products: /Products/<category>, /Products/Singles/<set>, /Products/Search
-function cmfIsProductList(path = location.pathname) {
-  return !cmfIsProductPage(path) && /\/Products(\/[^/?#]+){0,2}\/?$/i.test(path) && !/\/Users\//i.test(path);
-}
-// Find the block of results on a page (offer rows, or product rows / gallery cards)
-function cmfFindResults(doc = document) {
-  const offers = [...doc.querySelectorAll(".article-row, [id^='articleRow']")];
-  if (offers.length) return { container: offers[0].parentElement, rows: offers, kind: "offers" };
-  const prod = [...doc.querySelectorAll("[id^='productRow']")];
-  if (prod.length) return { container: prod[0].parentElement, rows: prod, kind: "products" };
-  let best = null;
-  for (const el of doc.querySelectorAll("main div, main ul, main section, main tbody, body > div div")) {
-    const kids = [...el.children];
-    if (kids.length < 4 || el.closest("header, nav, footer, form, #cmf-grid, #cmf-presets")) continue;
-    const withLink = kids.filter(k => k.querySelector("a[href*='/Products/']"));
-    if (withLink.length < 4 || withLink.length < kids.length * 0.7) continue;
-    if (!best || withLink.length > best.rows.length) best = { container: el, rows: withLink, kind: "products" };
-  }
-  return best;
-}
-function cmfRowKey(r) { return r.id || r.querySelector("a[href*='/Products/']")?.getAttribute("href") || r.textContent.trim().slice(0, 200); }
-
-// Offers you can't buy (seller doesn't ship to you, or a blocklist): their cart button
-// is greyed out with a "You cannot buy the offered item…" tooltip
-function cmfCantBuy(row) {
-  for (const e of row.querySelectorAll("[aria-label],[data-bs-original-title],[data-bs-title],[title]")) {
-    const t = (e.getAttribute("aria-label") || "") + " " + (e.getAttribute("data-bs-original-title") || "") + " " +
-              (e.getAttribute("data-bs-title") || "") + " " + (e.getAttribute("title") || "");
-    if (/cannot buy|does not ship to your country/i.test(t)) return true;
-  }
-  return false;
-}
-
-// ---------- prices and VAT ----------
-// Some sellers' prices carry a small raised 1 ("£0.22¹"): VAT is added on top.
-// Its digit can run into the price text ("£0.221"), so read prices through this:
-// the text without the marker, cut after the two decimals.
-function cmfPriceText(el) {
-  if (!el) return "";
-  const copy = el.cloneNode(true);
-  copy.querySelectorAll("sup, .cmf-vat").forEach(s => s.replaceWith(" "));   // .cmf-vat: our own line, see showVat()
-  return copy.textContent.replace(/([£€$]\s?\d[\d.,]*?[.,]\d{2})1(?!\d)/g, "$1 ");
-}
-
-function cmfHasVatMark(row) {
-  if (row.querySelector("sup.vatWarning")) return true;
-  if ([...row.querySelectorAll("sup")].some(s => /^\s*\(?[1¹]\)?\s*$/.test(s.textContent))) return true;
-  return [...row.querySelectorAll(".price-container, .color-primary")]
-    .some(e => /\d\s*¹|[£€$]\s?\d[\d.,]*?[.,]\d{2}\s*1(?!\d)/.test(e.textContent));
-}
-
-const VAT_DEFAULT = 20;   // UK rate, used when the marker doesn't give a percentage
-const vatPercentIn = t => {
-  const m = t.match(/(\d+(?:[.,]\d+)?)\s*%/);
-  const pct = m ? parseFloat(m[1].replace(",", ".")) : NaN;
-  return pct > 0 && pct < 50 ? pct : VAT_DEFAULT;
-};
-// The marker's tooltip: "You have to pay an additional 20% VAT. The final amount will
-// be shown in your shopping cart." (the attribute depends on whether Bootstrap has run)
-function vatMarkPercent(row) {
-  for (const e of row.querySelectorAll("sup"))
-    for (const a of ["data-bs-original-title", "data-bs-title", "title", "aria-label"]) {
-      const t = e.getAttribute(a) || "";
-      if (/\bVAT\b/i.test(t)) return vatPercentIn(t);
-    }
-  return VAT_DEFAULT;
-}
-
-// What to multiply an offer's listed price by to include VAT (e.g. 1.2), or 1 if
-// none is added: the raised 1, or a notice spelled out in the row or its tooltips
-function cmfVatFactor(row) {
-  if (row.dataset.cmfVatShown) return +row.dataset.cmfVatShown;   // our own line now says VAT too
-  if (cmfHasVatMark(row)) return 1 + vatMarkPercent(row) / 100;
-  const bits = [row.textContent || "", ...labels(row)];
-  for (const t of bits) {
-    if (!/\bVAT\b/i.test(t) || /incl(uded|uding|\.)?\s*(\d+\s*%\s*)?VAT/i.test(t)) continue;
-    if (!/additional|on top|in addition|extra|plus|have to pay|will pay|you'?ll pay/i.test(t)) continue;
-    return 1 + vatPercentIn(t) / 100;
-  }
-  return 1;
-}
-
-// ---------- want-list filter (&idWantslist=ID) helpers ----------
-// Total results a page reports ("123 Hits"), or null
-function cmfHits(doc) {
-  const m = (doc.body?.textContent || "").match(/(\d[\d,.]*)\s+Hits/i);
-  return m ? parseInt(m[1].replace(/[,.]/g, ""), 10) : null;
-}
-// Cardmarket ignores the filter for an empty want list and returns everything:
-// a "filtered" result about as big as the unfiltered one means that happened
-function cmfListIgnored(allHits, listHits) {
-  return allHits > 20 && listHits != null && listHits >= allHits * 0.9;
-}
-// Cardmarket's bot check / block page instead of the real one
-function cmfBlocked(res, doc) {
-  return res.status === 403 || res.status === 429 || /just a moment|attention required/i.test(doc.title);
-}
-
 const ROW_SELECTORS = [".article-row", "[id^='articleRow']", ".table-body > .row"];
 let settings = { ...DEFAULTS };
 let lastMatches = [];
@@ -135,40 +31,10 @@ function findRows() {
   return [];
 }
 
-// All tooltip-style labels inside an element (flags, language icons, condition badges…)
-function labels(el) {
-  const out = [];
-  el.querySelectorAll("[aria-label],[title],[data-bs-original-title],[data-original-title]").forEach(n => {
-    for (const a of ["aria-label", "title", "data-bs-original-title", "data-original-title"]) {
-      const v = n.getAttribute(a);
-      if (v) out.push(v.trim());
-    }
-  });
-  return out;
-}
-
-function parseNumber(text) {
-  let s = (text || "").replace(/[^\d.,]/g, "");
-  if (!s) return NaN;
-  const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
-  const dec = Math.max(lastComma, lastDot);
-  if (dec > -1 && s.length - dec - 1 <= 2) {
-    s = s.slice(0, dec).replace(/[.,]/g, "") + "." + s.slice(dec + 1);
-  } else {
-    s = s.replace(/[.,]/g, "");
-  }
-  return parseFloat(s);
-}
-
 function readRow(row) {
-  const lbls = labels(row);
-  const lower = lbls.map(l => l.toLowerCase());
+  const lower = cmfLabels(row).map(l => l.toLowerCase());
 
-  const sellerEl = row.querySelector(".seller-name a, .seller-info a, a[href*='/Users/']");
-  const seller = sellerEl ? sellerEl.textContent.trim() : "";
-
-  const locLabel = lbls.find(l => /location/i.test(l)) || "";
-  const country = locLabel.replace(/.*location:\s*/i, "").trim();
+  const seller = cmfRowSeller(row), country = cmfRowCountry(row);
 
   const priceEl = row.querySelector(".price-container, .col-offer .price, [class*='price']");
   // The offer box can hold the price and the P&P together ("£4.89£1.97"): split them
@@ -176,10 +42,10 @@ function readRow(row) {
   const amounts = rawPrice.match(/[£€$]\s?\d[\d.,]*\d|[£€$]\s?\d|\d[\d.,]*\s?[£€$]/g) || [];
   const priceText = (amounts[0] || rawPrice.split(/\s{2,}|\n/)[0] || "").trim();
   const ppText = (amounts[1] || "").trim();
-  const listed = parseNumber(priceText);
+  const listed = cmfNumber(priceText);
   // The price you'd really pay for the card: with any VAT the listed price leaves out
   const vat = cmfVatFactor(row);
-  const price = Math.round(listed * vat * 100) / 100;
+  const price = cmfAddVat(listed, vat);
 
   const qtyEl = row.querySelector(".item-count, .amount-container, [class*='amount']");
   const qty = qtyEl ? parseInt(qtyEl.textContent.replace(/\D/g, ""), 10) : NaN;
@@ -238,8 +104,8 @@ function showVat(info) {
   if (!SHOW_VAT || info.vat === 1 || isNaN(info.price) || row.dataset.cmfVatShown) return;
   row.dataset.cmfVatShown = String(info.vat);
   for (const e of row.querySelectorAll(".color-primary")) {
-    if (parseNumber(cmfPriceText(e)) !== info.listed) continue;   // some icons have this class too
-    const line = el("div", "cmf-vat", `${realText(info)} incl. VAT`);
+    if (cmfNumber(cmfPriceText(e)) !== info.listed) continue;   // some icons have this class too
+    const line = cmfEl("div", "cmf-vat", `${realText(info)} incl. VAT`);
     const box = e.parentElement;
     if (box === row || box.matches(".price-container, .col-offer")) box.appendChild(line); else box.after(line);
   }
@@ -298,7 +164,7 @@ function apply() {
 
 // "♡ Want" next to the shopping-cart button in list view
 function addRowWantButton(row) {
-  if (row.dataset.cmfWant || typeof cmfWantButton !== "function") return;
+  if (row.dataset.cmfWant) return;
   // Only singles can go on a want list
   const link = row.querySelector("a[href*='/Products/Singles/']");
   if (!link) return;
@@ -348,11 +214,11 @@ function pickCart(row) {
 // pop-up isn't attached to them: show the card picture ourselves.
 function showPicture(src, title) {
   document.getElementById("cmf-imgpop")?.remove();
-  const pop = el("div");
+  const pop = cmfEl("div");
   pop.id = "cmf-imgpop";
-  const img = el("img"); img.src = src; img.alt = title || "";
+  const img = cmfEl("img"); img.src = src; img.alt = title || "";
   pop.appendChild(img);
-  if (title) pop.appendChild(el("div", "cmf-imgpop-title", title));
+  if (title) pop.appendChild(cmfEl("div", "cmf-imgpop-title", title));
   pop.onclick = () => pop.remove();
   document.body.appendChild(pop);
 }
@@ -380,29 +246,22 @@ function rowImage(row) {
   return pick ? (pick.startsWith("//") ? "https:" + pick : pick) : "";
 }
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
-
 function makeCard(info) {
   const row = info.row;
   const link = row.querySelector("a[href*='/Products/Singles/'], a[href*='/Cards/'], a[href*='/Products/']");
   const href = link ? link.href : location.href;
   const title = link ? link.textContent.trim() : "Offer";
 
-  const card = el("div", "cmf-g-card");
-  const imgLink = el("a", "cmf-g-img");
+  const card = cmfEl("div", "cmf-g-card");
+  const imgLink = cmfEl("a", "cmf-g-img");
   imgLink.href = href;
   const src = rowImage(row);
-  if (src) { const img = el("img"); img.loading = "lazy"; img.src = src; img.alt = title; imgLink.appendChild(img); }
-  else imgLink.appendChild(el("span", "cmf-g-noimg", title));
+  if (src) { const img = cmfEl("img"); img.loading = "lazy"; img.src = src; img.alt = title; imgLink.appendChild(img); }
+  else imgLink.appendChild(cmfEl("span", "cmf-g-noimg", title));
   card.appendChild(imgLink);
 
-  const body = el("div", "cmf-g-body");
-  const name = el("a", "cmf-g-name", title); name.href = href;
+  const body = cmfEl("div", "cmf-g-body");
+  const name = cmfEl("a", "cmf-g-name", title); name.href = href;
   body.appendChild(name);
 
   const tags = [];
@@ -414,39 +273,39 @@ function makeCard(info) {
   if (lang) tags.push(lang[0].toUpperCase() + lang.slice(1));
   if (info.lower.some(l => l === "foil" || l.endsWith(": foil"))) tags.push("Foil");
   if (info.seller && !/\/Users\//.test(location.pathname)) tags.push(info.seller);
-  if (tags.length) body.appendChild(el("div", "cmf-g-meta", tags.join(" · ")));
+  if (tags.length) body.appendChild(cmfEl("div", "cmf-g-meta", tags.join(" · ")));
 
-  const priceRow = el("div", "cmf-g-price");
-  const priceBox = el("span", "cmf-g-pricebox");
+  const priceRow = cmfEl("div", "cmf-g-price");
+  const priceBox = cmfEl("span", "cmf-g-pricebox");
   const plusVat = info.vat > 1 && !isNaN(info.price);
-  priceBox.appendChild(el("span", null, plusVat ? realText(info) : info.priceText));
-  if (plusVat) priceBox.appendChild(el("span", "cmf-g-pp", `incl. VAT (listed ${info.priceText})`));
-  if (info.ppText) priceBox.appendChild(el("span", "cmf-g-pp", `+ ${info.ppText} P&P`));
+  priceBox.appendChild(cmfEl("span", null, plusVat ? realText(info) : info.priceText));
+  if (plusVat) priceBox.appendChild(cmfEl("span", "cmf-g-pp", `incl. VAT (listed ${info.priceText})`));
+  if (info.ppText) priceBox.appendChild(cmfEl("span", "cmf-g-pp", `+ ${info.ppText} P&P`));
   priceRow.appendChild(priceBox);
-  if (!isNaN(info.qty)) priceRow.appendChild(el("span", "cmf-g-qty", "×" + info.qty));
+  if (!isNaN(info.qty)) priceRow.appendChild(cmfEl("span", "cmf-g-qty", "×" + info.qty));
   body.appendChild(priceRow);
 
   const { target, qtySel: rowQtySel } = pickCart(row);
-  const btns = el("div", "cmf-g-btns");
+  const btns = cmfEl("div", "cmf-g-btns");
   const isSingle = !!(link && /\/Products\/Singles\//.test(link.href));
   // Non-singles: mirror the row's quantity picker next to Add to cart
   if (target && !isSingle) {
     const rowQty = rowQtySel;
     if (rowQty) {
-      const q = el("select", "cmf-g-qtysel");
-      [...rowQty.options].forEach(o => { const c = el("option", null, o.text.trim()); c.value = o.value; q.appendChild(c); });
+      const q = cmfEl("select", "cmf-g-qtysel");
+      [...rowQty.options].forEach(o => { const c = cmfEl("option", null, o.text.trim()); c.value = o.value; q.appendChild(c); });
       q.value = rowQty.value;
       q.onchange = () => { rowQty.value = q.value; rowQty.dispatchEvent(new Event("input", { bubbles: true })); rowQty.dispatchEvent(new Event("change", { bubbles: true })); };
       btns.appendChild(q);
     }
   }
   if (target) {
-    const add = el("button", "cmf-g-cart", "🛒 Add");
+    const add = cmfEl("button", "cmf-g-cart", "🛒 Add");
     add.type = "button";
     add.onclick = () => { target.click(); add.textContent = "Added ✓"; setTimeout(() => (add.textContent = "🛒 Add"), 1500); };
     btns.appendChild(add);
   }
-  if (isSingle && typeof cmfWantButton === "function") btns.appendChild(cmfWantButton(link.href, info.name, "cmf-g-want"));
+  if (isSingle) btns.appendChild(cmfWantButton(link.href, info.name, "cmf-g-want"));
   if (btns.children.length) body.appendChild(btns);
   card.appendChild(body);
   return card;
@@ -464,7 +323,7 @@ function renderGrid(infos) {
     document.querySelectorAll(".cmf-grid-src").forEach(c => c.classList.remove("cmf-grid-src"));
     return;
   }
-  if (!grid) { grid = el("div"); grid.id = "cmf-grid"; container.before(grid); }
+  if (!grid) { grid = cmfEl("div"); grid.id = "cmf-grid"; container.before(grid); }
   container.classList.add("cmf-grid-src");
   const frag = document.createDocumentFragment();
   for (const info of infos) {
@@ -478,7 +337,7 @@ function renderGrid(infos) {
     frag.appendChild(card);
   }
   grid.replaceChildren(frag);
-  if (!grid.children.length) grid.appendChild(el("div", "cmf-g-empty", "No offers match your filters on the pages loaded so far."));
+  if (!grid.children.length) grid.appendChild(cmfEl("div", "cmf-g-empty", "No offers match your filters on the pages loaded so far."));
 }
 
 function showBadge(n, total) {
@@ -503,7 +362,7 @@ function exportCsv() {
   const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const lines = [["Card", "Seller", "Country", "Price incl. VAT", "P&P", "Quantity", "Page"].map(esc).join(",")];
   for (const m of lastMatches) {
-    lines.push([m.name, m.seller, m.country, isNaN(m.price) ? m.priceText : m.price, m.ppText ? parseNumber(m.ppText) : "", isNaN(m.qty) ? "" : m.qty, location.href].map(esc).join(","));
+    lines.push([m.name, m.seller, m.country, isNaN(m.price) ? m.priceText : m.price, m.ppText ? cmfNumber(m.ppText) : "", isNaN(m.qty) ? "" : m.qty, location.href].map(esc).join(","));
   }
   const blob = new Blob([lines.join("\n")], { type: "text/csv" });
   const a = document.createElement("a");
