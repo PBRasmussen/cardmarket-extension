@@ -45,6 +45,7 @@
         "scroll.js",
         "wants.js",
         "shipdata.js",
+        "sealed.js",
         "booster.js",
         "boosterlist.js",
         "boostersellers.js",

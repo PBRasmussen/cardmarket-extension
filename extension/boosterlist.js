@@ -1,8 +1,8 @@
-// Cardmarket Listing Filter — "Real price" on booster lists
+// Cardmarket Listing Filter — "Real price" on lists of sealed products
 // The list's "From" price is the cheapest offer in any language, country or
 // condition, before postage (e.g. an opened French pack at 84p with £15.93 P&P).
-// Tapping "Real price" fetches that booster's page (English, UK-only if chosen) and
-// shows the cheapest price for one pack, from any country, including P&P.
+// Tapping "Real price" fetches that product's page (English, UK-only if chosen) and
+// shows the cheapest price for one, from any country, including P&P.
 // Nothing is fetched until you tap.
 
 (() => {
@@ -16,7 +16,7 @@
   }
   const cmfCantBuy = cmfCantBuyLocal;
 
-  if (typeof cmfIsProductList !== "function" || !cmfIsProductList() || !/\/Products\/Booster/i.test(location.pathname)) return;
+  if (typeof cmfIsProductList !== "function" || !cmfIsProductList() || !/\/Products\/(?!Singles\b|Search\b)[^/?#]+\/?$/i.test(location.pathname)) return;
 
   const money = t => {
     const m = (t || "").match(/[£€$]\s?\d[\d.,]*|\d[\d.,]*\s?[£€$]/);
@@ -39,9 +39,12 @@
 
   async function realPrice(href, qty, ukOnly) {
     const u = new URL(href, location.href);
-    u.searchParams.set("language", "1");
+    const { category, slug } = cmfSealedProduct(u.pathname);
+    const { sealedWeights } = await browser.storage.local.get({ sealedWeights: {} });
+    const grams = cmfOrderGrams(category, sealedWeights[`${category}/${slug}`] || cmfUnitGrams(category, slug), qty);
+    if (cmfHasLanguage(category)) u.searchParams.set("language", "1");
     if (ukOnly) u.searchParams.set("sellerCountry", "13");
-    const key = `cmf-real4:${u.pathname}${u.search}:${qty}`;
+    const key = `cmf-real5:${u.pathname}${u.search}:${qty}:${grams}`;
     try { const c = JSON.parse(sessionStorage.getItem(key) || "null"); if (c) return c; } catch {}
 
     const res = await fetch(u.toString(), { credentials: "include" });
@@ -60,10 +63,10 @@
       if (isNaN(price) || (avail && avail < qty)) continue;
       offers++;
       const country = offerCountry(row, sc);
-      const post = cmfPostage(country, price, qty, vat);
+      const post = cmfPostage(country, price, qty, vat, grams);
       if (post == null) continue;
       const each = price + post / qty;
-      if (!best || each < best.each) best = { each, price, post, country, vat };
+      if (!best || each < best.each) best = { each, price, post, country, vat, grams: cmfIsBooster(category) ? 0 : grams };
     }
     const out = best ? { ...best, offers } : { error: offers ? "norate" : "none" };
     try { sessionStorage.setItem(key, JSON.stringify(out)); } catch {}
@@ -75,7 +78,7 @@
     if (!res || res.kind === "offers") return;
     for (const row of res.rows) {
       if (row.querySelector(".cmf-real")) continue;
-      const link = row.querySelector("a[href*='/Products/Booster']");
+      const link = [...row.querySelectorAll("a[href*='/Products/']")].concat(row.matches("a[href]") ? row : []).find(a => cmfSealedProduct(a.pathname));
       if (!link) continue;
       // Under the booster's name (the price column is too narrow)
       const box = document.createElement("div");
@@ -83,7 +86,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = "Real price";
-      btn.title = "Cheapest single English pack including P&P, any country";
+      btn.title = "Cheapest single English offer including VAT and P&P, any country";
       const out = document.createElement("span");
       out.className = "cmf-real-out";
       box.append(btn, out);
@@ -106,8 +109,8 @@
           else if (r.error === "none") out.textContent = `No ${where} offers with ${qty}+ available`;
           else if (r.error === "norate") out.textContent = "No postage rate for these sellers";
           else {
-            out.textContent = `£${r.each.toFixed(2)}/pack incl. P&P${qty > 1 ? ` (buying ${qty})` : ""} · ${r.country}`;
-            out.title = `£${r.price.toFixed(2)}${r.vat > 1 ? ` (incl. ${Math.round((r.vat - 1) * 100)}% VAT)` : ""} + £${r.post.toFixed(2)} P&P${qty > 1 ? ` for ${qty}` : ""}${r.vat > 1 ? " incl. VAT" : ""} · checked the first ${r.offers} ${where} offers`;
+            out.textContent = `${r.grams ? "≈" : ""}£${r.each.toFixed(2)}${r.grams ? "" : "/pack"} incl. P&P${qty > 1 ? ` (buying ${qty})` : ""} · ${r.country}`;
+            out.title = `£${r.price.toFixed(2)}${r.vat > 1 ? ` (incl. ${Math.round((r.vat - 1) * 100)}% VAT)` : ""} + £${r.post.toFixed(2)} P&P${qty > 1 ? ` for ${qty}` : ""}${r.vat > 1 ? " incl. VAT" : ""}${r.grams ? `, estimated weight ${r.grams} g` : ""} · checked the first ${r.offers} ${where} offers`;
             btn.remove();
           }
         } catch {

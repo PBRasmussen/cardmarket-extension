@@ -1,15 +1,23 @@
-// Cardmarket Listing Filter — sellers worth combining an order with (booster pages)
-// "Also among the cheapest for 3 other boosters": sellers in the 5 cheapest, with enough
-// stock for the quantity you're buying, for boosters other than this page's. Same rule as
+// Cardmarket Listing Filter — sellers worth combining an order with (sealed product pages)
+// "Also among the cheapest for 3 other products": sellers in the 5 cheapest, with enough
+// stock for the quantity you're buying, for products other than this page's. Same rule as
 // "Sellers in the top 5 for several boosters" in mtg-tools (boosters/js/sellers.js), using
 // that app's published price data. Prices a week or more old are replaced by reading the
 // boosters' Cardmarket pages: every booster page you open is saved, a few stale ones are
 // refreshed per visit, and "Update all now" does the rest. Kept in this extension only.
+// The finder only covers boosters; other sealed products join once you've opened their page.
 
 (() => {
-  const slug = (location.pathname.match(/^(\/[^/]+\/[^/]+\/Products\/Boosters\/)([^/?#]+)/i) || [])[2];
-  if (!slug) return;
-  const base = location.pathname.slice(0, location.pathname.indexOf(slug));
+  const product = cmfSealedProduct();
+  if (!product) return;
+  // Boosters are known by their slug alone, other products by "Category/slug"
+  const slug = cmfIsBooster(product.category) ? product.slug : `${product.category}/${product.slug}`;
+  const categoryOf = s => (s.includes("/") ? s.split("/")[0] : "Boosters");
+  const base = location.pathname.slice(0, location.pathname.search(/\/Products\//i)) + "/Products/";
+  const pageUrl = s => {
+    const c = categoryOf(s);
+    return `${base}${s.includes("/") ? s : `Boosters/${s}`}${cmfHasLanguage(c) ? "?language=1" : ""}`;
+  };
   const DATA = "https://pbrasmussen.github.io/mtg-tools/data/";
   const TOP_N = 5;
 
@@ -18,11 +26,11 @@
   const GAP = 3000;              // pause between Cardmarket requests
   const PAUSE_AFTER_BLOCK = 6 * 60 * 60 * 1000;
 
-  // Every booster: slug → { name, at (when priced), tried, listings: [[seller, price incl. VAT, qty, countryId, vatAdded], …cheapest first] }
+  // Every product: slug → { name, at (when priced), tried, listings: [[seller, price incl. VAT, qty, countryId, vatAdded], …cheapest first] }
   // Starts from the finder's published data; anything newer that this extension has read
   // from Cardmarket itself (storage keys "bs:<slug>") replaces it, booster by booster.
   let books = new Map();
-  let qty = 1, bySeller = new Map(), skipWords = [];
+  let qty = { boosters: 1, others: 1 }, bySeller = new Map(), skipWords = [];
 
   async function load() {
     const [[meta, sellers, boosters], stored] = await Promise.all([
@@ -50,16 +58,18 @@
   }
 
   const countryName = id => Object.keys(CMF_SHIP.countries).find(n => CMF_SHIP.countries[n] === id) || "";
-  const isSkipped = b => skipWords.some(w => b.name.toLowerCase().includes(w));   // non-standard ones you hide
+  const isSkipped = (s, b) => !s.includes("/") && skipWords.some(w => b.name.toLowerCase().includes(w));   // non-standard ones you hide
   const isThisPage = s => s.toLowerCase() === slug.toLowerCase();
 
   // seller name → the other boosters they're among the TOP_N cheapest for
   function index() {
     bySeller = new Map();
     for (const [s, b] of books) {
-      if (isThisPage(s) || isSkipped(b)) continue;
+      if (isThisPage(s) || isSkipped(s, b)) continue;
+      const n = s.includes("/") ? qty.others : qty.boosters;
+      const grams = cmfOrderGrams(categoryOf(s), cmfUnitGrams(categoryOf(s), s.split("/").pop()), n);
       b.listings
-        .filter(([, price, stock, country, vat]) => stock >= qty && cmfPostage(countryName(country), price, qty, vat ? 1.2 : 1) != null)
+        .filter(([, price, stock, country, vat]) => stock >= n && cmfPostage(countryName(country), price, n, vat ? 1.2 : 1, grams) != null)
         .slice(0, TOP_N)
         .forEach(([seller, price, stock, , vat], i) => {
           if (!seller) return;
@@ -104,7 +114,7 @@
   // "ok" | "failed" (skipped for now) | "blocked"
   async function refreshOne(s) {
     const b = books.get(s);
-    const res = await fetch(`${base}${s}?language=1`, { credentials: "include" });
+    const res = await fetch(pageUrl(s), { credentials: "include" });
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
     if (cmfBlocked(res, doc)) return "blocked";
     const listings = res.ok ? readListings(doc) : null;
@@ -119,7 +129,7 @@
   function staleList() {
     const now = Date.now();
     const shown = new Set([...document.querySelectorAll(".article-row")].flatMap(r => (bySeller.get(sellerOf(r)) || []).map(x => x.slug)));
-    return [...books].filter(([s, b]) => now - Math.max(b.at, b.tried) >= STALE && !isThisPage(s) && !isSkipped(b))
+    return [...books].filter(([s, b]) => now - Math.max(b.at, b.tried) >= STALE && !isThisPage(s) && !isSkipped(s, b))
       .sort(([a, x], [b, y]) => shown.has(b) - shown.has(a) || x.at - y.at).map(([s]) => s);
   }
 
@@ -138,7 +148,7 @@
     const todo = staleList().slice(0, limit);
     let failedInARow = 0, message = "";
     for (let i = 0; i < todo.length && !stop; i++) {
-      if (!quiet) status(`Updating other boosters' prices: ${i + 1} of ${todo.length}. Keep this page open.`, "Stop", () => { stop = true; });
+      if (!quiet) status(`Updating other products' prices: ${i + 1} of ${todo.length}. Keep this page open.`, "Stop", () => { stop = true; });
       await browser.storage.local.set({ bsRun: Date.now() });
       let r;
       try { r = await refreshOne(todo[i]); } catch { r = "failed"; }
@@ -148,7 +158,7 @@
         break;
       }
       failedInARow = r === "ok" ? 0 : failedInARow + 1;
-      if (failedInARow >= 4) { message = "Couldn't read several boosters in a row, so updating has stopped."; break; }
+      if (failedInARow >= 4) { message = "Couldn't read several products in a row, so updating has stopped."; break; }
       if (i % 5 === 4) { index(); addAll(true); }
       if (i < todo.length - 1 && !stop) await new Promise(r => setTimeout(r, GAP));
     }
@@ -170,7 +180,7 @@
   function showStale(message = "") {
     const n = staleList().length;
     if (!n) { status(message); return; }
-    status(`${message ? message + " " : ""}Prices for ${n} other booster${n === 1 ? " is" : "s are"} a week or more old. A few update each time you open a booster page.`,
+    status(`${message ? message + " " : ""}Prices for ${n} other product${n === 1 ? " is" : "s are"} a week or more old. A few update each time you open a sealed product page.`,
       `Update all now (about ${Math.max(1, Math.round(n * (GAP + 1000) / 60000))} min)`, () => refresh(Infinity, false));
   }
 
@@ -188,7 +198,7 @@
     for (const x of items) {
       const li = make("li");
       const a = make("a", null, x.name);
-      a.href = `${base}${x.slug}?language=1`;
+      a.href = pageUrl(x.slug);
       li.append(make("b", null, `£${x.price.toFixed(2)}`), x.vat ? " (incl. VAT) · " : " · ", a, ` · ${x.stock} in stock · #${x.rank} cheapest · ${shortDate(x.at)}`);
       list.appendChild(li);
     }
@@ -196,15 +206,16 @@
   }
 
   function addTo(row, again) {
-    if (row.dataset.cmfBs === String(qty) && !again) return;
+    const state = `${qty.boosters}/${qty.others}`;
+    if (row.dataset.cmfBs === state && !again) return;
     const old = row.querySelector(".cmf-bs");
-    if (row.dataset.cmfBs === String(qty) && old?.querySelector("ul")) return;   // being read: leave it alone
-    row.dataset.cmfBs = String(qty);
+    if (row.dataset.cmfBs === state && old?.querySelector("ul")) return;   // being read: leave it alone
+    row.dataset.cmfBs = state;
     old?.remove();
     const items = bySeller.get(sellerOf(row));
     if (!items) return;
     const box = make("div", "cmf-bs");
-    const btn = make("button", null, `Also among the cheapest for ${items.length} other booster${items.length === 1 ? "" : "s"} ▾`);
+    const btn = make("button", null, `Also among the cheapest for ${items.length} other product${items.length === 1 ? "" : "s"} ▾`);
     btn.type = "button";
     btn.title = "One order means one lot of postage";
     btn.onclick = e => {
@@ -218,8 +229,8 @@
   }
   const addAll = again => document.querySelectorAll(".article-row").forEach(r => addTo(r, again));
 
-  browser.storage.local.get({ boosterQty: 1 }).then(async s => {
-    qty = Math.max(1, +s.boosterQty || 1);
+  browser.storage.local.get({ boosterQty: 1, sealedQty: 1 }).then(async s => {
+    qty = { boosters: Math.max(1, +s.boosterQty || 1), others: Math.max(1, +s.sealedQty || 1) };
     try { await load(); index(); }
     catch (e) { console.warn("[cmf] booster finder data not loaded:", e.message); return; }   // just leave it out
     addAll();
@@ -229,8 +240,9 @@
       clearTimeout(t); t = setTimeout(() => addAll(), 200);
     }).observe(document.body, { childList: true, subtree: true });
     browser.storage.onChanged.addListener((c, area) => {
-      if (area !== "local" || !("boosterQty" in c)) return;
-      qty = Math.max(1, +c.boosterQty.newValue || 1);
+      if (area !== "local" || !("boosterQty" in c || "sealedQty" in c)) return;
+      if (c.boosterQty) qty.boosters = Math.max(1, +c.boosterQty.newValue || 1);
+      if (c.sealedQty) qty.others = Math.max(1, +c.sealedQty.newValue || 1);
       index(); addAll(true);
     });
     showStale();
@@ -241,7 +253,7 @@
     if (!new URL(location.href).searchParams.get("sellerCountry")) {   // UK-only pages don't show everyone
       const known = [...books.keys()].find(isThisPage) || slug;
       const listings = readListings(document);
-      if (listings) await save(known, books.get(known)?.name || document.querySelector("h1")?.firstChild?.textContent.trim() || slug.replace(/-/g, " "), listings);
+      if (listings) await save(known, books.get(known)?.name || document.querySelector("h1")?.firstChild?.textContent.trim() || product.slug.replace(/-/g, " "), listings);
     }
     refresh(AUTO_PER_VISIT, true);
   });
