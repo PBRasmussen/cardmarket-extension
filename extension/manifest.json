@@ -39,6 +39,7 @@
         "https://www.cardmarket.com/*"
       ],
       "js": [
+        "wantmatch.js",
         "addwant.js",
         "content.js",
         "presets.js",
@@ -46,6 +47,7 @@
         "wants.js",
         "shipdata.js",
         "sealed.js",
+        "sealedprices.js",
         "booster.js",
         "boosterlist.js",
         "boostersellers.js",

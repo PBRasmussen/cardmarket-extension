@@ -240,3 +240,18 @@ form.cmf-takeover > *:not(#cmf-presets) { display: none !important; }
 .cmf-bs ul { list-style: none; margin: 0 0 6px; padding: 0; font-size: 12px; max-height: 240px; overflow-y: auto; }
 .cmf-bs li { padding: 3px 0; }
 .cmf-bs .cmf-bs-note { opacity: .7; }
+
+/* Price history and targets on sealed products */
+#cmf-qtybar .cmf-hist { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; }
+#cmf-qtybar .cmf-hist-tgt { width: 76px; }
+#cmf-qtybar .cmf-hist.cmf-hit span, .cmf-real-past.cmf-hit, .article-row.cmf-tgt-hit .cmf-each { color: #4cd07d; font-weight: 600; }
+.cmf-real-past { flex-basis: 100%; opacity: .9; }
+
+/* Want lists: best sellers */
+#cmf-wpbar .cmf-wp-rank { flex-basis: 100%; font-size: 13px; }
+#cmf-wpbar .cmf-wp-rank[hidden], #cmf-wpbar .cmf-wp-sellers[hidden] { display: none; }
+#cmf-wpbar summary { padding: 7px 0; cursor: pointer; border-top: 1px solid #ffffff22; }
+#cmf-wpbar .cmf-wp-rank ul { margin: 0 0 8px; padding: 0 0 0 18px; }
+#cmf-wpbar .cmf-wp-rank li { padding: 2px 0; }
+#cmf-wpbar .cmf-wp-rank a { color: #ffd34d; }
+#cmf-wpbar .cmf-wp-dim { opacity: .75; padding-top: 4px; }

@@ -15,11 +15,9 @@ const DEFAULTS = {
   showCsv: false,    // CSV button on the "N / N match" badge (options page)
   wants: null        // { names: [...] } filled in by wants.js
 };
-let wantSet = new Set();
-const normName = t => (t || "")
-  .replace(/\s*\((v\.\s*\d+|version\s*\d+)\)/ig, "")
-  .replace(/\s+/g, " ").trim().toLowerCase();
-function rebuildWants() { wantSet = new Set(settings.wants?.names || []); }
+let wantIndex = cmfWantIndex(null);
+const normName = cmfCardName;
+function rebuildWants() { wantIndex = cmfWantIndex(settings.wants); }
 
 // ---------- shared helpers (used by presets.js / scroll.js too) ----------
 // A single product's page: /Products/Singles/<set>/<card> or /Products/<category>/<product>
@@ -184,8 +182,9 @@ function readRow(row) {
 
   const nameEl = row.querySelector("a[href*='/Products/Singles/'], a[href*='/Cards/']");
   const name = nameEl ? normName(nameEl.textContent) : "";
+  const printing = cmfPrinting(nameEl?.getAttribute("href"));
 
-  return { row, seller, country, lower, price, priceText, ppText, qty, name };
+  return { row, seller, country, lower, price, priceText, ppText, qty, name, printing };
 }
 
 // A check only applies when the row actually shows that information
@@ -210,9 +209,9 @@ function matches(info) {
 }
 
 function failsWants(info) {
-  // On merged seller pages Cardmarket has already matched these; the name check
+  // On merged seller pages Cardmarket has already matched these; this check (by printing)
   // below stays on as a second safety net.
-  return settings.wantsOnly && wantSet.size && info.name && !wantSet.has(info.name);
+  return settings.wantsOnly && wantIndex.size && info.name && !cmfIsWanted(wantIndex, info.name, info.printing);
 }
 
 function setPrehide() {
@@ -279,10 +278,10 @@ function addRowWantButton(row) {
   }
 }
 
-// Hide ♡ Want on cards that are already on one of your want lists
+// Hide ♡ Want on printings that are already on one of your want lists
 function hideWantedButtons(infos) {
   for (const info of infos) {
-    const wanted = !!(info.name && wantSet.has(info.name));
+    const wanted = cmfIsWanted(wantIndex, info.name, info.printing);
     info.row.querySelectorAll(".cmf-want-btn").forEach(b => b.classList.toggle("cmf-want-hidden", wanted));
     const card = gridCards.get(info.row);
     card?.querySelectorAll(".cmf-want-btn").forEach(b => b.classList.toggle("cmf-want-hidden", wanted));
@@ -432,7 +431,7 @@ function renderGrid(infos) {
     let card = gridCards.get(info.row);
     if (!card) {
       card = makeCard(info); gridCards.set(info.row, card);
-      if (info.name && wantSet.has(info.name)) card.querySelectorAll(".cmf-want-btn").forEach(b => b.classList.add("cmf-want-hidden"));
+      if (cmfIsWanted(wantIndex, info.name, info.printing)) card.querySelectorAll(".cmf-want-btn").forEach(b => b.classList.add("cmf-want-hidden"));
     }
     card.classList.toggle("cmf-dim", info.row.classList.contains("cmf-dim"));
     frag.appendChild(card);

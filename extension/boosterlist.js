@@ -44,7 +44,7 @@
     const grams = cmfOrderGrams(category, sealedWeights[`${category}/${slug}`] || cmfUnitGrams(category, slug), qty);
     if (cmfHasLanguage(category)) u.searchParams.set("language", "1");
     if (ukOnly) u.searchParams.set("sellerCountry", "13");
-    const key = `cmf-real5:${u.pathname}${u.search}:${qty}:${grams}`;
+    const key = `cmf-real6:${u.pathname}${u.search}:${qty}:${grams}`;
     try { const c = JSON.parse(sessionStorage.getItem(key) || "null"); if (c) return c; } catch {}
 
     const res = await fetch(u.toString(), { credentials: "include" });
@@ -68,9 +68,26 @@
       const each = price + post / qty;
       if (!best || each < best.each) best = { each, price, post, country, vat, grams: cmfIsBooster(category) ? 0 : grams };
     }
-    const out = best ? { ...best, offers } : { error: offers ? "norate" : "none" };
+    const out = best ? { ...best, offers, partial: doc.querySelectorAll(".article-row").length >= 50, grams1: grams } : { error: offers ? "norate" : "none" };
     try { sessionStorage.setItem(key, JSON.stringify(out)); } catch {}
     return out;
+  }
+
+  // Saved prices and targets (sealedprices.js), shown without fetching anything
+  let saved = {};
+  const loadSaved = async () => {
+    const all = await browser.storage.local.get(null);
+    saved = Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith("hist:") || k === "sealedTargets"));
+  };
+  function paintSaved(el, id) {
+    const s = cmfPriceStory(saved[cmfHistKey(id)]), target = saved.sealedTargets?.[id];
+    const hit = !!(s && target && s.price <= target);
+    el.classList.toggle("cmf-hit", hit);
+    el.textContent = !s ? "" : [
+      `${/^Boosters\//i.test(id) ? "" : "≈"}£${s.price.toFixed(2)}${s.day === cmfToday() ? "" : ` on ${cmfDay(s.day)}`}`, s.change,
+      target ? `${hit ? "at or below your" : ""} target £${target.toFixed(2)}`.trim() : ""
+    ].filter(Boolean).join(" · ");
+    el.title = s ? "Cheapest for one incl. VAT and P&P when last checked" : "";
   }
 
   function addButtons() {
@@ -89,7 +106,11 @@
       btn.title = "Cheapest single English offer including VAT and P&P, any country";
       const out = document.createElement("span");
       out.className = "cmf-real-out";
-      box.append(btn, out);
+      const past = document.createElement("span");
+      past.className = "cmf-real-past";
+      const p = cmfSealedProduct(link.pathname), id = `${p.category}/${p.slug}`;
+      paintSaved(past, id);
+      box.append(btn, out, past);
       // Gallery cards are one big link: put it inside the card, under the "From" price.
       // List rows: under the booster's name.
       const card = row.querySelector(".galleryBox, a.card, .card");
@@ -112,6 +133,8 @@
             out.textContent = `${r.grams ? "≈" : ""}£${r.each.toFixed(2)}${r.grams ? "" : "/pack"} incl. P&P${qty > 1 ? ` (buying ${qty})` : ""} · ${r.country}`;
             out.title = `£${r.price.toFixed(2)}${r.vat > 1 ? ` (incl. ${Math.round((r.vat - 1) * 100)}% VAT)` : ""} + £${r.post.toFixed(2)} P&P${qty > 1 ? ` for ${qty}` : ""}${r.vat > 1 ? " incl. VAT" : ""}${r.grams ? `, estimated weight ${r.grams} g` : ""} · checked the first ${r.offers} ${where} offers`;
             btn.remove();
+            saved[cmfHistKey(id)] = await cmfRecordPrice(id, r.each, r.grams1, r.partial);
+            paintSaved(past, id);
           }
         } catch {
           out.textContent = "Couldn't check — tap to retry";
@@ -120,6 +143,7 @@
     }
   }
 
+  loadSaved().then(() => {
   addButtons();
   let t = null;
   new MutationObserver(muts => {
@@ -127,4 +151,5 @@
     clearTimeout(t);
     t = setTimeout(addButtons, 200);   // also covers endless-scroll pages
   }).observe(document.body, { childList: true, subtree: true });
+  });
 })();

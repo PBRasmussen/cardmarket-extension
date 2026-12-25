@@ -164,7 +164,12 @@
     }
   }
 
-  const processAll = () => { document.querySelectorAll(".article-row").forEach(processRow); sortRows(); };
+  let target = 0;   // your target for one, incl. P&P (sealedprices.js)
+  const paintTargets = () => document.querySelectorAll(".article-row").forEach(r => {
+    const each = perPack(r);
+    r.classList.toggle("cmf-tgt-hit", target > 0 && each != null && each <= target);
+  });
+  const processAll = () => { document.querySelectorAll(".article-row").forEach(processRow); sortRows(); paintTargets(); };
 
   function paintNote(extra) {
     const note = document.querySelector("#cmf-qtybar .cmf-qty-note:not(.cmf-bs-status)");
@@ -277,13 +282,19 @@
 
   let t = null;
   let prefs = { boosterUK: false };
-  browser.storage.local.get({ [QTY_KEY]: 1, boosterSort: "perpack", boosterUK: false, sealedWeights: {} }).then(st => {
+  browser.storage.local.get({ [QTY_KEY]: 1, boosterSort: "perpack", boosterUK: false, sealedWeights: {}, sealedTargets: {} }).then(st => {
     prefs = { boosterUK: st.boosterUK };
     // Apply the remembered seller filters (one reload if the address doesn't match yet)
     const want = wantedUrl(prefs);
     if (want.search !== new URL(location.href).search) { location.replace(want.toString()); return; }
     qty = Math.max(1, +st[QTY_KEY] || 1);
     weights = st.sealedWeights;
+    target = st.sealedTargets[`${category}/${slug}`] || 0;
+    browser.storage.onChanged.addListener((c, area) => {
+      if (area !== "local" || !c.sealedTargets) return;
+      target = (c.sealedTargets.newValue || {})[`${category}/${slug}`] || 0;
+      paintTargets();
+    });
     unitGrams = weights[`${category}/${slug}`] || defaultGrams;
     sortMode = st.boosterSort === "cardmarket" ? "cardmarket" : "perpack";
     buildBar();
