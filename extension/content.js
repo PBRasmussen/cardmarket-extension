@@ -12,6 +12,7 @@ const DEFAULTS = {
   wantsOnly: false,
   grid: false,
   hideUnbuyable: true,   // hide offers whose seller won't sell/ship to you
+  showCsv: false,    // CSV button on the "N / N match" badge (popup option)
   wants: null        // { names: [...] } filled in by wants.js
 };
 let wantSet = new Set();
@@ -450,6 +451,7 @@ function showBadge(n, total) {
     document.body.appendChild(b);
   }
   b.querySelector("span").textContent = `${n} / ${total} match`;
+  b.querySelector("button").hidden = !settings.showCsv;
   b.classList.toggle("cmf-warn", n === 0);
 }
 

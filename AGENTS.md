@@ -28,14 +28,14 @@ extension/            the extension itself (zip the *contents* of this folder to
   boosterlist.js      booster lists: "Real price" (1 pack, any country, incl. P&P)
   wantprices.js       want-list pages: Price / Check all prices / targets
   sellerwants.js      "♥?" seller check (how many of your wants a seller has)
-  pageinfo.js         TEMPORARY "Copy page info" button (live markup checks); delete when done
+  pageinfo.js         "Copy page info" button for live markup checks (popup option, off by default)
   popup.html/.js      toolbar popup settings
 .github/workflows/release.yml   sign + publish pipeline
 ```
 
 No build step, no dependencies, no background script. Content scripts (manifest `content_scripts[1]`, in the order listed there) share one sandbox, so **top-level `function` declarations are global across files** — e.g. `cmfIsProductPage`, `cmfIsProductList`, `cmfFindResults`, `cmfRowKey`, `cmfCantBuy` in `content.js` are used by other files. Keep the load order in mind when adding files.
 
-State lives in `browser.storage.local` (presets, wants cache, activeWantList, grid, wantsOnly, endless, hideUnbuyable, boosterQty/Sort/UK, wantTargets, nonStandardWords, one-off migration flags like `seededEverything`, `nsWordsV2..V4`). Per-tab state (last preset applied, Real price cache) uses `sessionStorage`. When changing a default for existing installs, add a one-off migration flag rather than silently changing the default.
+State lives in `browser.storage.local` (presets, wants cache, activeWantList, grid, wantsOnly, endless, hideUnbuyable, boosterQty/Sort/UK, wantTargets, nonStandardWords, showCsv, showPageInfo, one-off migration flags like `seededEverything`, `nsWordsV2..V4`). Per-tab state (last preset applied, Real price cache) uses `sessionStorage`. When changing a default for existing installs, add a one-off migration flag rather than silently changing the default.
 
 ## Release / update pipeline
 
