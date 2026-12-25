@@ -118,14 +118,6 @@
     return doc;
   }
   const pause = ms => new Promise(r => setTimeout(r, ms));
-  const money = t => {
-    const m = (t || "").match(/[£€$]\s?\d[\d.,]*\d|\d[\d.,]*\s?[£€$]/);
-    if (!m) return Infinity;
-    let v = m[0].replace(/[^\d.,]/g, "");
-    const d = Math.max(v.lastIndexOf(","), v.lastIndexOf("."));
-    if (d > -1 && v.length - d - 1 <= 2) v = v.slice(0, d).replace(/[.,]/g, "") + "." + v.slice(d + 1);
-    return parseFloat(v.replace(/,/g, ""));
-  };
 
   async function mergeWants(allLists) {
     // Empty want lists make Cardmarket ignore the filter and return everything
@@ -184,7 +176,7 @@
     let rows = [...merged.values()];
     const sort = new URL(location.href).searchParams.get("sortBy") || "";
     const nameOf = r => (r.querySelector("a[href*='/Products/'], a[href*='/Cards/']")?.textContent || "").trim().toLowerCase();
-    const priceOf = r => money(cmfPriceText(r.querySelector(".price-container, [class*='price']"))) * cmfVatFactor(r);
+    const priceOf = r => cmfAddVat(cmfListedPrice(r), cmfVatFactor(r)) || Infinity;
     if (/^name/i.test(sort)) rows.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
     if (/^price/i.test(sort)) rows.sort((a, b) => priceOf(a) - priceOf(b));
     if (/desc$/i.test(sort)) rows.reverse();

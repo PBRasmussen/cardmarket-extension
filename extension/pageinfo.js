@@ -6,7 +6,7 @@
 (() => {
   // A row's HTML without our own additions or anything personal
   function cleanRow(row) {
-    const seller = row.querySelector("a[href*='/Users/']")?.textContent.trim();
+    const seller = cmfRowSeller(row);
     const c = row.cloneNode(true);
     c.querySelectorAll("[class^='cmf-'], [class*=' cmf-']").forEach(e => {
       if (/^(BUTTON|LABEL)$/.test(e.tagName) || e.matches(".cmf-each, .cmf-sw, .cmf-bs")) e.remove();

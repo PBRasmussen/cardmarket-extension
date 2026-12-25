@@ -50,6 +50,10 @@ function cmfOrderGrams(category, unitGrams, n) {
   return n === 1 ? 100 : n <= 5 ? 250 : n <= 10 ? 500 : n * 50;
 }
 
+function cmfCountryName(id) {
+  return Object.keys(CMF_SHIP.countries).find(n => String(CMF_SHIP.countries[n]) === String(id)) || "";
+}
+
 // Postage in GBP for n items at `price` (GBP, incl. any VAT) each, weighing `grams` in all,
 // from a seller in that country: the cheapest method that takes the weight and value, or null.
 // Where VAT is added on top, Cardmarket charges it on the shipping too (checked against a

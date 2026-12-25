@@ -104,37 +104,6 @@ async function cmfSubmitWant(info, listId) {
 
 function cmfClosePop() { document.getElementById("cmf-wpop")?.remove(); }
 
-function cmfShowPicker(anchor, lists, onPick) {
-  cmfClosePop();
-  const pop = document.createElement("div");
-  pop.id = "cmf-wpop";
-  const title = document.createElement("div");
-  title.className = "cmf-wpop-title";
-  title.textContent = "Add to which want list?";
-  pop.appendChild(title);
-  for (const l of lists) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = l.name;
-    b.onclick = () => { cmfClosePop(); onPick(l); };
-    pop.appendChild(b);
-  }
-  const cancel = document.createElement("button");
-  cancel.type = "button";
-  cancel.className = "cmf-wpop-cancel";
-  cancel.textContent = "Cancel";
-  cancel.onclick = cmfClosePop;
-  pop.appendChild(cancel);
-  document.body.appendChild(pop);
-  const r = anchor.getBoundingClientRect();
-  const left = Math.min(Math.max(8, r.left + scrollX), scrollX + innerWidth - pop.offsetWidth - 8);
-  pop.style.left = left + "px";
-  pop.style.top = (r.bottom + scrollY + 4) + "px";
-  setTimeout(() => document.addEventListener("click", function off(e) {
-    if (!pop.contains(e.target)) { cmfClosePop(); document.removeEventListener("click", off, true); }
-  }, true), 0);
-}
-
 // Returns a "♡ Want" button for a product link; cardName is the normalised name
 function cmfWantButton(productUrl, cardName, extraClass) {
   const btn = document.createElement("button");

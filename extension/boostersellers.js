@@ -58,7 +58,7 @@
       : (stored.nonStandardWords || "").split(",").map(w => w.trim().toLowerCase()).filter(Boolean);
   }
 
-  const countryName = id => Object.keys(CMF_SHIP.countries).find(n => CMF_SHIP.countries[n] === id) || "";
+
   const isSkipped = (s, b) => !s.includes("/") && skipWords.some(w => b.name.toLowerCase().includes(w));   // non-standard ones you hide
   const isThisPage = s => s.toLowerCase() === slug.toLowerCase();
 
@@ -70,7 +70,7 @@
       const n = s.includes("/") ? qty.others : qty.boosters;
       const grams = cmfOrderGrams(categoryOf(s), cmfUnitGrams(categoryOf(s), s.split("/").pop()), n);
       b.listings
-        .filter(([, price, stock, country, vat]) => stock >= n && cmfPostage(countryName(country), price, n, vat ? 1.2 : 1, grams) != null)
+        .filter(([, price, stock, country, vat]) => stock >= n && cmfPostage(cmfCountryName(country), price, n, vat ? 1.2 : 1, grams) != null)
         .slice(0, TOP_N)
         .forEach(([seller, price, stock, , vat], i) => {
           if (!seller) return;
@@ -92,13 +92,11 @@
       if (!m) continue;
       pounds = true;
       if (cmfCantBuy(row)) continue;
-      const seller = [...row.querySelectorAll(".seller-name a, a[href*='/Users/']")].map(a => a.textContent.trim()).find(Boolean);
-      const place = labels(row).map(l => (l.match(/location:\s*([^<]+)/i) || [])[1]).find(Boolean);
-      const country = CMF_SHIP.countries[(place || "").trim()];
+      const seller = cmfRowSeller(row), country = CMF_SHIP.countries[cmfRowCountry(row)];
       if (!seller || !country) continue;
       const vat = cmfVatFactor(row);
-      const price = Math.round(parseNumber(m[0]) * vat * 100) / 100;
-      const stock = parseInt(row.querySelector(".item-count")?.textContent || "1", 10) || 1;
+      const price = cmfAddVat(cmfNumber(m[0]), vat);
+      const stock = cmfRowStock(row) || 1;
       const same = found.get(seller);   // several listings: copies added up, lowest price kept
       if (same) { same[2] += stock; if (price < same[1]) same[1] = price; }
       else found.set(seller, [seller, price, stock, country, vat > 1 ? 1 : 0]);
@@ -118,7 +116,7 @@
     const { sealedWeights } = await browser.storage.local.get({ sealedWeights: {} });
     const grams = cmfOrderGrams(category, sealedWeights[id] || cmfUnitGrams(category, name), 1);
     const costs = listings.map(([, price, , country, vat]) => {
-      const post = cmfPostage(countryName(country), price, 1, vat ? 1.2 : 1, grams);
+      const post = cmfPostage(cmfCountryName(country), price, 1, vat ? 1.2 : 1, grams);
       return post == null ? Infinity : price + post;
     });
     const each = Math.min(...costs);
@@ -146,7 +144,7 @@
   // Boosters priced a week or more ago: the ones listed on this page first, then the oldest
   function staleList() {
     const now = Date.now();
-    const shown = new Set([...document.querySelectorAll(".article-row")].flatMap(r => (bySeller.get(sellerOf(r)) || []).map(x => x.slug)));
+    const shown = new Set([...document.querySelectorAll(".article-row")].flatMap(r => (bySeller.get(cmfRowSeller(r)) || []).map(x => x.slug)));
     return [...books].filter(([s, b]) => now - Math.max(b.at, b.tried) >= STALE && !isThisPage(s) && !isSkipped(s, b))
       .sort(([a, x], [b, y]) => shown.has(b) - shown.has(a) || x.at - y.at).map(([s]) => s);
   }
@@ -191,9 +189,9 @@
     const bar = document.getElementById("cmf-qtybar");
     if (!bar) return;
     let line = bar.querySelector(".cmf-bs-status");
-    if (!line) { line = make("span", "cmf-qty-note cmf-bs-status"); bar.appendChild(line); }
+    if (!line) { line = cmfEl("span", "cmf-qty-note cmf-bs-status"); bar.appendChild(line); }
     line.replaceChildren(text);
-    if (button) { const b = make("button", "cmf-bchip", button); b.type = "button"; b.onclick = onclick; line.append(" ", b); }
+    if (button) { const b = cmfEl("button", "cmf-bchip", button); b.type = "button"; b.onclick = onclick; line.append(" ", b); }
   }
   function showStale(message = "") {
     const n = staleList().length;
@@ -202,25 +200,18 @@
       `Update all now (about ${Math.max(1, Math.round(n * (GAP + 1000) / 60000))} min)`, () => refresh(Infinity, false));
   }
 
-  const make = (tag, cls, text) => {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-  };
-
   const shortDate = at => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  const sellerOf = row => [...row.querySelectorAll(".seller-name a, a[href*='/Users/']")].map(a => a.textContent.trim()).find(Boolean) || "";
+
 
   function fillList(list, items) {
     for (const x of items) {
-      const li = make("li");
-      const a = make("a", null, x.name);
+      const li = cmfEl("li");
+      const a = cmfEl("a", null, x.name);
       a.href = pageUrl(x.slug);
-      li.append(make("b", null, `£${x.price.toFixed(2)}`), x.vat ? " (incl. VAT) · " : " · ", a, ` · ${x.stock} in stock · #${x.rank} cheapest · ${shortDate(x.at)}`);
+      li.append(cmfEl("b", null, `£${x.price.toFixed(2)}`), x.vat ? " (incl. VAT) · " : " · ", a, ` · ${x.stock} in stock · #${x.rank} cheapest · ${shortDate(x.at)}`);
       list.appendChild(li);
     }
-    list.appendChild(make("li", "cmf-bs-note", "Prices are from the dates shown, before P&P. Check them before you buy."));
+    list.appendChild(cmfEl("li", "cmf-bs-note", "Prices are from the dates shown, before P&P. Check them before you buy."));
   }
 
   function addTo(row, again) {
@@ -230,17 +221,17 @@
     if (row.dataset.cmfBs === state && old?.querySelector("ul")) return;   // being read: leave it alone
     row.dataset.cmfBs = state;
     old?.remove();
-    const items = bySeller.get(sellerOf(row));
+    const items = bySeller.get(cmfRowSeller(row));
     if (!items) return;
-    const box = make("div", "cmf-bs");
-    const btn = make("button", null, `Also among the cheapest for ${items.length} other product${items.length === 1 ? "" : "s"} ▾`);
+    const box = cmfEl("div", "cmf-bs");
+    const btn = cmfEl("button", null, `Also among the cheapest for ${items.length} other product${items.length === 1 ? "" : "s"} ▾`);
     btn.type = "button";
     btn.title = "One order means one lot of postage";
     btn.onclick = e => {
       e.preventDefault(); e.stopPropagation();
       const open = box.querySelector("ul");
       if (open) open.remove();
-      else { const list = make("ul"); fillList(list, items); box.appendChild(list); }
+      else { const list = cmfEl("ul"); fillList(list, items); box.appendChild(list); }
     };
     box.appendChild(btn);
     (row.querySelector(".col-seller") || row).appendChild(box);

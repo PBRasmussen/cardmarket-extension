@@ -84,13 +84,6 @@ html.cmf-prehide [id^='articleRow']:not(.cmf-done) { display: none !important; }
   box-shadow: 0 4px 18px rgba(0,0,0,.4); padding: 6px; min-width: 200px; max-width: 90vw;
   max-height: 60vh; overflow: auto; font: 14px system-ui, sans-serif;
 }
-#cmf-wpop .cmf-wpop-title { font-weight: 600; padding: 4px 6px 6px; color: #1f3b73; }
-#cmf-wpop button {
-  display: block; width: 100%; text-align: left; background: none; border: 0; color: #111;
-  padding: 8px; border-radius: 6px; font: inherit; cursor: pointer;
-}
-#cmf-wpop button:hover { background: #eef2fb; }
-#cmf-wpop .cmf-wpop-cancel { color: #777; }
 #cmf-wpop.cmf-wpop-err { background: #fff4ef; color: #8a3b12; padding: 10px; }
 .cmf-row-want { display: inline-block !important; vertical-align: middle; flex-shrink: 0; }
 #cmf-presets .cmf-w-active span { font-weight: 600; font-size: 13px; }
@@ -160,7 +153,6 @@ form.cmf-takeover > *:not(#cmf-presets) { display: none !important; }
 #cmf-qtybar select, #cmf-qtybar input { color-scheme: light; background: #fff; color: #111; border: 0; border-radius: 6px; padding: 4px 6px; font: inherit; }
 #cmf-qtybar select option { color: #111; background: #fff; }
 #cmf-qtybar .cmf-wt { width: 60px; }
-#cmf-qtybar .cmf-qty-w { font-weight: 400; opacity: .85; }
 #cmf-qtybar .cmf-qty-note { font-size: 12px; opacity: .8; flex-basis: 100%; }
 .cmf-each { display: block; color: #ffd34d; font-style: normal; font-weight: 600; }
 .article-row.cmf-qty-short { display: none !important; }

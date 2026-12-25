@@ -17,6 +17,7 @@ extension/            the extension itself (zip the *contents* of this folder to
   manifest.json       MV3; gecko id cardmarket-filter@patrick.personal; update_url → GitHub Pages
   early.js            document_start: adds a "prehide" class so filtered rows don't flash
   content.css         all styles (early-loaded)
+  common.js           helpers shared by the content scripts, loaded first: page checks, reading an offer row (price, VAT, seller, country, stock), cmfEl()
   content.js          listing filter, grid view, row helpers, ♡ Want buttons, camera pop-up, CSV
   presets.js          presets bar, quick filters, Signed/Altered forcing, gallery restyle,
                       non-standard booster hiding, phone "Filters" FAB
@@ -39,7 +40,7 @@ tools/update-shipping.mjs       rebuilds shipdata.js from help.cardmarket.com
 .github/workflows/release.yml   sign + publish pipeline
 ```
 
-No build step, no dependencies, no background script. Content scripts (manifest `content_scripts[1]`, in the order listed there) share one sandbox, so **top-level `function` declarations are global across files** — e.g. `cmfIsProductPage`, `cmfIsProductList`, `cmfFindResults`, `cmfRowKey`, `cmfCantBuy` in `content.js` are used by other files. Keep the load order in mind when adding files.
+No build step, no dependencies, no background script. Content scripts (manifest `content_scripts[1]`, in the order listed there) share one sandbox, so **top-level `function` declarations are global across files** — put anything used by more than one file in `common.js` (or `sealed.js` / `wantmatch.js` for those subjects) instead of copying it. Keep the load order in mind when adding files.
 
 State lives in `browser.storage.local` (presets, wants cache, activeWantList, grid, wantsOnly, endless, hideUnbuyable, boosterQty/Sort/UK, sealedQty, sealedWeights, sealedTargets, hist:*, wantTargets, nonStandardWords, showCsv, showPageInfo, one-off migration flags like `seededEverything`, `nsWordsV2..V4`). Per-tab state (last preset applied, Real price cache) uses `sessionStorage`. When changing a default for existing installs, add a one-off migration flag rather than silently changing the default.
 
@@ -75,7 +76,7 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 - Rates: `eurToGbp.uk = 0.8115`, `eurToGbp.eu = 0.8373`. The EU rate comes from a basket on 2026-12-25 (Poland, 5 packs: £16.26 shipping for €19.42); it was 0.833 in an earlier basket, so it drifts. mtg-tools still has 0.862, which is wrong.
 - Cardmarket's P&P shown on list rows is **not** the real postage to the UK; the tables are.
 - Postage based on an estimated weight is marked ≈.
-- Most EU sellers' offers add VAT on top of the listed price: `<sup class="vatWarning">&nbsp;1</sup>` right after the price's `.color-primary` (in both the desktop and mobile copies), with the tooltip "You have to pay an additional 20% VAT. The final amount will be shown in your shopping cart." There is no footnote. Confirmed on live singles and booster product pages. The same basket showed VAT is charged on articles + shipping (+ the small Trustee fee, which the extension leaves out), so `cmfPostage(country, price, n, vat, grams)` (global, in sealed.js) includes it. `cmfVatFactor(row)` (global, in content.js) reads it. **Always read prices with `cmfPriceText(el)`**, so the marker's digit can't run into the price. On every page but sealed product pages, `showVat()` in content.js adds a `.cmf-vat` line under marked prices (`cmfPriceText` skips it), and `readRow().price` includes VAT (`.listed` doesn't).
+- Most EU sellers' offers add VAT on top of the listed price: `<sup class="vatWarning">&nbsp;1</sup>` right after the price's `.color-primary` (in both the desktop and mobile copies), with the tooltip "You have to pay an additional 20% VAT. The final amount will be shown in your shopping cart." There is no footnote. Confirmed on live singles and booster product pages. The same basket showed VAT is charged on articles + shipping (+ the small Trustee fee, which the extension leaves out), so `cmfPostage(country, price, n, vat, grams)` (global, in sealed.js) includes it. `cmfVatFactor(row)` (common.js) reads it. **Always read prices with `cmfListedPrice(row)` or `cmfPriceText(el)`**, so the marker's digit can't run into the price. On every page but sealed product pages, `showVat()` in content.js adds a `.cmf-vat` line under marked prices (`cmfPriceText` skips it), and `readRow().price` includes VAT (`.listed` doesn't).
 - "Buying N" combines a seller's separate listings of the same booster (`plan()` in booster.js), topping up from their cheapest other listings.
 
 ## Testing

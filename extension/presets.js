@@ -61,16 +61,6 @@
 
   const clean = t => t.replace(/\s*\(\d[\d.,]*\)\s*$/, "").trim();
 
-  function findFilterForm() {
-    for (const f of document.forms) {
-      if (findExpansionSelect(f)) return f;
-    }
-    for (const f of document.forms) {
-      if (/expansion/i.test(f.textContent) && /rarity|condition/i.test(f.textContent)) return f;
-    }
-    return null;
-  }
-
   // ---------- snapshot / restore ----------
   function namedFields(form) {
     return [...form.elements].filter(e =>
@@ -375,17 +365,7 @@
       };
       quick.appendChild(btn);
     }
-    const gridBtn = document.createElement("button");
-    gridBtn.type = "button";
-    gridBtn.className = "cmf-p-chip cmf-g-chip";
-    const paintGrid = on => { gridBtn.textContent = `Grid: ${on ? "On" : "Off"}`; gridBtn.classList.toggle("cmf-p-on", on); };
-    browser.storage.local.get({ grid: false }).then(s => paintGrid(s.grid));
-    gridBtn.onclick = async () => {
-      const { grid } = await browser.storage.local.get({ grid: false });
-      paintGrid(!grid);
-      browser.storage.local.set({ grid: !grid });
-    };
-    if (!cmfIsProductPage()) quick.appendChild(gridBtn);
+    if (!cmfIsProductPage()) quick.appendChild(gridChip("cmf-p-chip cmf-g-chip"));
 
     // Language: English ⇄ Any (uses Cardmarket's own filter, so it covers every page)
     const langSel = findSelectBy(form, /language/i);
@@ -536,7 +516,6 @@
     }
   }
 
-  // The form can render late, so keep looking for it
   // Outside Singles pages: just a small bar with the Grid toggle
   function buildListToggle() {
     const res = cmfFindResults();
@@ -568,6 +547,21 @@
     applyNonStandard();
   }
 
+  // "Grid: On/Off" for our own grid view (content.js)
+  function gridChip(cls) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = cls;
+    const paint = on => { btn.textContent = `Grid: ${on ? "On" : "Off"}`; btn.classList.toggle("cmf-p-on", on); };
+    browser.storage.local.get({ grid: false }).then(s => paint(s.grid));
+    btn.onclick = async () => {
+      const { grid } = await browser.storage.local.get({ grid: false });
+      paint(!grid);
+      browser.storage.local.set({ grid: !grid });
+    };
+    return btn;
+  }
+
   function buildMini() {
     if (document.getElementById("cmf-mini")) return;
     if (cmfIsProductPage()) return;   // no grid on single-product pages
@@ -577,26 +571,17 @@
     if (!firstRow) return;
     const bar = document.createElement("div");
     bar.id = "cmf-mini";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "cmf-p-chip";
-    const paint = on => { btn.textContent = `Grid: ${on ? "On" : "Off"}`; btn.classList.toggle("cmf-p-on", on); };
-    browser.storage.local.get({ grid: false }).then(s => paint(s.grid));
-    btn.onclick = async () => {
-      const { grid } = await browser.storage.local.get({ grid: false });
-      paint(!grid);
-      browser.storage.local.set({ grid: !grid });
-    };
-    bar.appendChild(btn);
+    bar.appendChild(gridChip("cmf-p-chip"));
     const table = firstRow.parentElement.closest("table, .table, [class*='table']") || firstRow.parentElement;
     table.before(bar);
   }
 
+  // The forms with an Expansion list, or failing that one that looks like the filters
   function findFilterForms() {
-    const forms = [...document.forms].filter(f => findExpansionSelect(f));
-    if (forms.length) return forms;
-    const f = findFilterForm();
-    return f ? [f] : [];
+    const forms = [...document.forms];
+    const sure = forms.filter(f => findExpansionSelect(f));
+    return sure.length ? sure
+      : forms.filter(f => /expansion/i.test(f.textContent) && /rarity|condition/i.test(f.textContent)).slice(0, 1);
   }
 
   // Phones: replace Cardmarket's floating Filter/Wants pill with one button that
@@ -673,6 +658,7 @@
     }
   }
 
+  // The form can render late, so keep looking for it
   function tryBuild() {
     applyGallery();
     applyNonStandard();
