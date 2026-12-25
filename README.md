@@ -22,10 +22,13 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 - Booster pages: **Also among the cheapest for N other boosters** under a seller, for combining an order (tap for the list). Starts from the booster finder's saved prices; any a week or more old are refreshed from Cardmarket, a few per booster page you open, or all at once with **Update all now**.
 - Booster lists: hides non-standard boosters (welcome, promo, sample, prerelease, Secret Lair…; editable in the popup) and a **Real price** button showing the cheapest single English pack including P&P.
 
+**Other sealed products** (boxes, bundles, decks, sleeves…)
+- The same as booster pages: VAT and real P&P included, **Buying N**, cheapest first, combined-order sellers, and **Real price** on their lists. Postage uses an estimated weight (marked ≈), which you can correct on the product's page.
+
 **Want lists**
 - **Price** per card / **Check all prices** with a total (cheapest English offer matching the want's sets, condition and foil), plus per-card target prices.
 
-Postage data comes from [mtg-tools](https://github.com/PBRasmussen/mtg-tools) (`data/shipping.json`), bundled in `extension/shipdata.js` with the EU rate set to 0.8373.
+Postage rates come from Cardmarket's shipping cost data and are bundled in `extension/shipdata.js`; refresh them with `node tools/update-shipping.mjs`.
 
 ## Automatic signing and updates
 

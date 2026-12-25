@@ -1,29 +1,18 @@
-// Cardmarket Listing Filter — booster quantity & P&P per booster
-// On a booster's product page: pick how many you're buying. Cardmarket's own
-// "amount" filter then shows only sellers with at least that many, and each
-// offer's P&P is worked out for that quantity using the postage tables bundled
-// from mtg-tools (shipdata.js), the same rule as the booster prices app.
-
-// Postage in GBP for n packs at `price` (GBP, incl. any VAT) each from a seller in that
-// country, or null if there's no rate — mtg-tools boosters/js/pricing.js → postage().
-// Where VAT is added on top, Cardmarket charges it on the shipping too (checked against a
-// basket: VAT was 20% of articles + shipping), and picks the rate by the value before VAT.
-// Shared with boosterlist.js and boostersellers.js.
-function cmfPostage(countryName, price, n, vat = 1) {
-  const id = CMF_SHIP.countries[countryName];
-  const table = id && CMF_SHIP.shipping[id];
-  if (!table) return null;
-  const valueEur = (price / vat * n) / CMF_SHIP.eurToGbp.eu;
-  const band = CMF_SHIP.valueBandsEur.findIndex(x => x >= valueEur);
-  if (band < 0) return null;
-  const eur = table[CMF_SHIP.weightBand(n)]?.[band];
-  if (eur == null) return null;
-  const rate = id == CMF_SHIP.UK ? CMF_SHIP.eurToGbp.uk : CMF_SHIP.eurToGbp.eu;
-  return Math.round(eur * rate * vat * 100) / 100;
-}
+// Cardmarket Listing Filter — quantity & real P&P on sealed product pages
+// On a sealed product's page (booster, box, bundle, deck…): pick how many you're buying.
+// Each offer's P&P is worked out for that quantity (sealed.js, shipdata.js), VAT is
+// included, and offers are sorted by the real price each.
 
 (() => {
-  if (!/\/Products\/Boosters\/[^/?#]+/i.test(location.pathname)) return;
+  const product = cmfSealedProduct();
+  if (!product) return;
+  const { category, slug } = product;
+  const isBooster = cmfIsBooster(category);
+  const NOUN = isBooster ? "booster" : "item";
+  const QTY_KEY = isBooster ? "boosterQty" : "sealedQty";   // remembered separately
+  const defaultGrams = cmfUnitGrams(category, slug);
+  let unitGrams = defaultGrams, weights = {};               // your own corrections: "Category/slug" → grams
+  const orderGrams = () => cmfOrderGrams(category, unitGrams, qty);
 
   // Seller filters use Cardmarket's own URL filters (language=1 → English,
   // sellerCountry=13 → United Kingdom), so they apply to every offer, not just loaded ones.
@@ -31,13 +20,13 @@ function cmfPostage(countryName, price, n, vat = 1) {
   const LANG_EN = "1", UK_ID = "13";
   function wantedUrl(prefs) {
     const u = new URL(location.href);
-    u.searchParams.set("language", LANG_EN);
+    if (cmfHasLanguage(category)) u.searchParams.set("language", LANG_EN);
     if (prefs.boosterUK) u.searchParams.set("sellerCountry", UK_ID); else u.searchParams.delete("sellerCountry");
     return u;
   }
 
-  const QTYS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 20, 24, 30, 36];
-  let qty = 1;   // remembered between visits (storage: boosterQty)
+  const QTYS = isBooster ? [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 20, 24, 30, 36] : [1, 2, 3, 4, 5, 6, 8, 10, 12];
+  let qty = 1;   // remembered between visits (storage: QTY_KEY)
 
   const money = t => {
     const m = (t || "").match(/[£€$]\s?\d[\d.,]*|\d[\d.,]*\s?[£€$]/);
@@ -63,9 +52,8 @@ function cmfPostage(countryName, price, n, vat = 1) {
 
   const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 
-  // The postage tables stop at 500 g (10 packs); above that the real rate is likely higher
-  const MAX_RATED = 10;
-  const approx = () => qty > MAX_RATED;
+  // Weights are only known for up to 10 loose boosters; everything else is an estimate
+  const approx = () => !isBooster || qty > 10;
 
   const rowSeller = row => (row.querySelector(".seller-name a, .seller-info a, a[href*='/Users/']")?.textContent || "").trim();
   const rowAvail = row => parseInt(row.querySelector(".item-count")?.textContent || "0", 10) || 0;
@@ -103,15 +91,31 @@ function cmfPostage(countryName, price, n, vat = 1) {
     if (typeof cmfCantBuy === "function" && cmfCantBuy(row)) return null;   // can't be bought: sort last
     const p = plan(row);
     if (!p) return null;
-    const post = cmfPostage(rowCountry(row), p.unit, qty, +row.dataset.cmfVat || 1);
+    const post = cmfPostage(rowCountry(row), p.unit, qty, +row.dataset.cmfVat || 1, orderGrams());
     return post == null ? null : p.unit + post / qty;
+  }
+
+  // A P&P line under each copy of the price, for rows where Cardmarket shows none
+  function ownPpSpans(row) {
+    const have = [...row.querySelectorAll(".cmf-pp .ms-1")];
+    if (have.length) return have;
+    return [...row.querySelectorAll(".color-primary")].filter(e => !isNaN(money(cmfPriceText(e)))).map(e => {
+      const line = document.createElement("div");
+      line.className = "cmf-pp small text-muted fst-italic text-end";
+      const span = document.createElement("span");
+      span.className = "ms-1";
+      line.appendChild(span);
+      e.parentElement.after(line);
+      return span;
+    });
   }
 
   function processRow(row) {
     if (!row.dataset.cmfIdx) row.dataset.cmfIdx = ++rowCounter;   // Cardmarket's own order
     // Rows hold desktop and mobile copies of the price / P&P: update both
-    const ppSpans = [...row.querySelectorAll(".fonticon-shipping-methods")]
+    let ppSpans = [...row.querySelectorAll(".fonticon-shipping-methods")]
       .map(i => i.parentElement?.querySelector(".ms-1") || i.nextElementSibling).filter(Boolean);
+    if (!ppSpans.length) ppSpans = ownPpSpans(row);   // this kind of page shows no P&P: add our own line
     if (!ppSpans.length) return;
     // Some rows have other highlighted bits before the price: take the first one holding money,
     // and try again next time rather than remembering a failure
@@ -131,18 +135,18 @@ function cmfPostage(countryName, price, n, vat = 1) {
 
     // Cardmarket's list P&P isn't the real cost (e.g. £1.88 shown, £21.69 charged),
     // so the real postage is shown for 1 as well
-    const sym = (ppSpans[0].textContent.match(/[£€$]/) || ["£"])[0];
+    const sym = ((ppSpans[0].textContent + row.textContent).match(/[£€$]/) || ["£"])[0];
     const fmt = v => `${sym}${v.toFixed(2)}`;
-    const post = cmfPostage(rowCountry(row), price, qty, vat);
+    const post = cmfPostage(rowCountry(row), price, qty, vat, orderGrams());
     const ap = approx() ? "≈" : "";
     const notes = [vat > 1 ? `incl. ${Math.round((vat - 1) * 100)}% VAT on both` : "",
                    p.extra ? `${p.extra} of them from their other listing(s)` : ""].filter(Boolean).join(", ");
     for (const s of ppSpans) {
       if (post == null) { setText(s, `${isNaN(pp1) ? "" : fmt(pp1) + " · "}no postage rate for ${qty}`); continue; }
-      setText(s, qty === 1 ? `${fmt(post)} P&P` : `${ap}${fmt(post / qty)} P&P each (${ap}${fmt(post)} for ${qty})`);
+      setText(s, qty === 1 ? `${ap}${fmt(post)} P&P` : `${ap}${fmt(post / qty)} P&P each (${ap}${fmt(post)} for ${qty})`);
       let each = s.parentElement.querySelector(".cmf-each");
       if (!each) { each = document.createElement("span"); each.className = "cmf-each"; s.parentElement.appendChild(each); }
-      setText(each, `${ap}${fmt(price + post / qty)} per booster incl. P&P${notes ? ` (${notes})` : ""}`);
+      setText(each, `${ap}${fmt(price + post / qty)} per ${NOUN} incl. P&P${notes ? ` (${notes})` : ""}`);
     }
   }
 
@@ -166,9 +170,9 @@ function cmfPostage(countryName, price, n, vat = 1) {
     const note = document.querySelector("#cmf-qtybar .cmf-qty-note:not(.cmf-bs-status)");
     if (!note) return;
     const n = document.querySelectorAll(".article-row:not(.cmf-qty-short)").length;
-    const order = sortMode === "perpack" ? "cheapest per pack incl. P&P" : "Cardmarket's order";
+    const order = sortMode === "perpack" ? `cheapest per ${NOUN} incl. P&P` : "Cardmarket's order";
     note.textContent = extra || `${n} offer${n === 1 ? "" : "s"}${qty > 1 ? ` with ${qty}+ available (a seller's listings combined)` : ""} · sorted by ${order} · real P&P for ${qty} to the UK (postage data ${CMF_SHIP.updated})` +
-      (approx() ? ` · ≈ postage data only goes up to ${MAX_RATED} packs, so above that it's an estimate and probably low` : "");
+      (approx() ? ` · ≈ based on an estimated weight of ${orderGrams() >= 1000 ? (orderGrams() / 1000).toFixed(1) + " kg" : orderGrams() + " g"}` : "");
   }
 
   // Cheapest-per-pack needs every offer, so keep pressing Cardmarket's own
@@ -187,7 +191,7 @@ function cmfPostage(countryName, price, n, vat = 1) {
       const btn = loadMoreBtn();
       if (!btn) break;
       const before = document.querySelectorAll(".article-row").length;
-      paintNote(`Loading every offer so the cheapest per pack comes first… (${before} so far)`);
+      paintNote(`Loading every offer so the cheapest comes first… (${before} so far)`);
       btn.click();
       for (let w = 0; w < 40 && document.querySelectorAll(".article-row").length === before; w++) await new Promise(r => setTimeout(r, 150));
       if (document.querySelectorAll(".article-row").length === before) break;   // nothing new came in
@@ -215,16 +219,35 @@ function cmfPostage(countryName, price, n, vat = 1) {
     const bar = document.createElement("div");
     bar.id = "cmf-qtybar";
     bar.innerHTML = `<button type="button" class="cmf-bchip cmf-uk"></button>
-      <label>Buying <select class="cmf-qty"></select> booster(s)</label>
-      <label>Sort <select class="cmf-sort"><option value="perpack">Cheapest per pack</option><option value="cardmarket">Cardmarket's order</option></select></label>
+      <label>Buying <select class="cmf-qty"></select> <span class="cmf-noun"></span></label>
+      <label>Sort <select class="cmf-sort"><option value="perpack">Cheapest per item</option><option value="cardmarket">Cardmarket's order</option></select></label>
+      <label class="cmf-wt-label" title="Estimated weight of one, used for the postage. Correct it if you know better; clear it to go back to the estimate.">Weight <input type="number" class="cmf-wt" min="1" step="10" inputmode="numeric"> g each</label>
       <span class="cmf-qty-note"></span>`;
+    bar.querySelector(".cmf-noun").textContent = `${NOUN}(s)`;
+    if (isBooster) {   // loose boosters' weights are known
+      bar.querySelector(".cmf-sort option").textContent = "Cheapest per pack";
+      bar.querySelector(".cmf-wt-label").remove();
+    }
+    const wt = bar.querySelector(".cmf-wt");
+    if (wt) {
+      wt.value = unitGrams;
+      wt.onchange = () => {
+        const g = parseInt(wt.value, 10), key = `${category}/${slug}`;
+        if (g > 0 && g !== defaultGrams) weights[key] = g; else delete weights[key];
+        unitGrams = weights[key] || defaultGrams;
+        wt.value = unitGrams;
+        browser.storage.local.set({ sealedWeights: weights });
+        processAll();
+        paintNote();
+      };
+    }
     const sel = bar.querySelector(".cmf-qty");
     const opts = QTYS.includes(qty) ? QTYS : [...QTYS, qty].sort((a, b) => a - b);
     opts.forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = n; sel.appendChild(o); });
     sel.value = qty;
     sel.onchange = () => {
       qty = +sel.value;
-      browser.storage.local.set({ boosterQty: qty });
+      browser.storage.local.set({ [QTY_KEY]: qty });
       processAll();
       paintNote();
       loadMoreIfShort();
@@ -254,12 +277,14 @@ function cmfPostage(countryName, price, n, vat = 1) {
 
   let t = null;
   let prefs = { boosterUK: false };
-  browser.storage.local.get({ boosterQty: 1, boosterSort: "perpack", boosterUK: false }).then(st => {
+  browser.storage.local.get({ [QTY_KEY]: 1, boosterSort: "perpack", boosterUK: false, sealedWeights: {} }).then(st => {
     prefs = { boosterUK: st.boosterUK };
     // Apply the remembered seller filters (one reload if the address doesn't match yet)
     const want = wantedUrl(prefs);
     if (want.search !== new URL(location.href).search) { location.replace(want.toString()); return; }
-    qty = Math.max(1, +st.boosterQty || 1);
+    qty = Math.max(1, +st[QTY_KEY] || 1);
+    weights = st.sealedWeights;
+    unitGrams = weights[`${category}/${slug}`] || defaultGrams;
     sortMode = st.boosterSort === "cardmarket" ? "cardmarket" : "perpack";
     buildBar();
     processAll();
