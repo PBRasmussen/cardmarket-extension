@@ -47,7 +47,6 @@
       width: innerWidth,
       offers: rows.length,
       offersWithMark: marked.length,
-      vatRateUsed: vatFootnotePercent(document),
       notes: notes(),
       rows: sample.map(r => ({ price: readRow(r).price, vatFactor: cmfVatFactor(r), html: cleanRow(r) }))
     }, null, 1);

@@ -71,33 +71,33 @@ function cmfPriceText(el) {
 }
 
 function cmfHasVatMark(row) {
+  if (row.querySelector("sup.vatWarning")) return true;
   if ([...row.querySelectorAll("sup")].some(s => /^\s*\(?[1¹]\)?\s*$/.test(s.textContent))) return true;
   return [...row.querySelectorAll(".price-container, .color-primary")]
     .some(e => /\d\s*¹|[£€$]\s?\d[\d.,]*?[.,]\d{2}\s*1(?!\d)/.test(e.textContent));
 }
 
-const VAT_DEFAULT = 20;   // UK rate, used when the page doesn't give a percentage
+const VAT_DEFAULT = 20;   // UK rate, used when the marker doesn't give a percentage
 const vatPercentIn = t => {
   const m = t.match(/(\d+(?:[.,]\d+)?)\s*%/);
   const pct = m ? parseFloat(m[1].replace(",", ".")) : NaN;
   return pct > 0 && pct < 50 ? pct : VAT_DEFAULT;
 };
-// The rate from the page's footnote for the marker ("¹ … VAT …"), looked up once per page
-const vatNotes = new WeakMap();
-function vatFootnotePercent(doc) {
-  if (!vatNotes.has(doc)) {
-    const note = [...doc.querySelectorAll("p, small, li, div, span, td")].find(e =>
-      !e.closest(".article-row") && e.textContent.length < 400 &&
-      /^\s*\(?[1¹]/.test(e.textContent) && /\bVAT\b/i.test(e.textContent));
-    vatNotes.set(doc, note ? vatPercentIn(note.textContent.replace(/^\s*\(?[1¹]\)?/, "")) : VAT_DEFAULT);
-  }
-  return vatNotes.get(doc);
+// The marker's tooltip: "You have to pay an additional 20% VAT. The final amount will
+// be shown in your shopping cart." (the attribute depends on whether Bootstrap has run)
+function vatMarkPercent(row) {
+  for (const e of row.querySelectorAll("sup"))
+    for (const a of ["data-bs-original-title", "data-bs-title", "title", "aria-label"]) {
+      const t = e.getAttribute(a) || "";
+      if (/\bVAT\b/i.test(t)) return vatPercentIn(t);
+    }
+  return VAT_DEFAULT;
 }
 
 // What to multiply an offer's listed price by to include VAT (e.g. 1.2), or 1 if
 // none is added: the raised 1, or a notice spelled out in the row or its tooltips
 function cmfVatFactor(row) {
-  if (cmfHasVatMark(row)) return 1 + vatFootnotePercent(row.ownerDocument) / 100;
+  if (cmfHasVatMark(row)) return 1 + vatMarkPercent(row) / 100;
   const bits = [row.textContent || "", ...labels(row)];
   for (const t of bits) {
     if (!/\bVAT\b/i.test(t) || /incl(uded|uding|\.)?\s*(\d+\s*%\s*)?VAT/i.test(t)) continue;

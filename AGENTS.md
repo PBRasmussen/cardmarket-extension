@@ -48,7 +48,7 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 
 ## Cardmarket DOM and behaviour (verified on the live site)
 
-- Offer rows: `.article-row` (id `stockRow…`); `.col-thumbnail` (camera), `.col-offer`, price in `.color-primary` — but some icons also have `color-primary`, so take the **first `.color-primary` whose text contains money**.
+- Offer rows: `.article-row` (id `stockRow…`, or `articleRow…` on product pages); `.col-thumbnail` (camera), `.col-offer`, price in `.color-primary` — but some icons also have `color-primary`, so take the **first `.color-primary` whose text contains money**.
 - P&P on a row: `.fonticon-shipping-methods` + `span.ms-1`. Price and P&P can be concatenated in text ("£4.89£1.97"); split with a money regex.
 - Seller country: label "Item location: X". UK-only pages (`sellerCountry=13`) may lack it — fall back to the URL param.
 - Can't-buy offers carry a tooltip starting "You cannot buy the offered item, because the seller does not ship to your country…". Hidden by default.
@@ -68,7 +68,7 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 - Rates: `eurToGbp.uk = 0.8115`, `eurToGbp.eu = 0.833` (mtg-tools still has 0.862; 0.833 matched a Cardmarket basket for a Czech seller). Unresolved which is current — verify against a real basket before changing.
 - Cardmarket's P&P shown on list rows is **not** the real postage to the UK; the tables are.
 - Data only covers up to 10 packs (500 g); booster.js offers quantities up to 36 and marks postage above 10 as an estimate (≈).
-- Some sellers add VAT on top of the listed price. The row shows only a raised **1** after the price ("£0.22¹", confirmed by the owner from a phone screenshot of a singles page); the wording is presumably in a footnote elsewhere on the page, not yet seen, nor is the exact markup. `cmfVatFactor(row)` (global, in content.js) detects the marker, takes the rate from the footnote if found, else 20%. **Always read prices with `cmfPriceText(el)`**: the marker's digit can run into the price ("£0.221" was read as 221).
+- Most EU sellers' offers add VAT on top of the listed price: `<sup class="vatWarning">&nbsp;1</sup>` right after the price's `.color-primary` (in both the desktop and mobile copies), with the tooltip "You have to pay an additional 20% VAT. The final amount will be shown in your shopping cart." There is no footnote. Confirmed on a live singles product page; booster pages not checked yet. `cmfVatFactor(row)` (global, in content.js) reads it. **Always read prices with `cmfPriceText(el)`**, so the marker's digit can't run into the price.
 - "Buying N" combines a seller's separate listings of the same booster (`plan()` in booster.js), topping up from their cheapest other listings.
 
 ## Testing
