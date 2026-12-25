@@ -26,7 +26,7 @@ extension/            the extension itself (zip the *contents* of this folder to
   shipdata.js         var CMF_SHIP — postage tables bundled from mtg-tools
   booster.js          booster product pages: English/UK params, Buying N, real P&P, per-pack sort
   boosterlist.js      booster lists: "Real price" (1 pack, any country, incl. P&P)
-  boostersellers.js   booster pages: "Also among the cheapest for N other boosters" (fetches mtg-tools' published data/*.json from GitHub Pages)
+  boostersellers.js   booster pages: "Also among the cheapest for N other boosters" (mtg-tools' published data/*.json from GitHub Pages, overridden per booster by newer prices the extension reads itself: storage keys `bs:<slug>`, plus `bsRun`/`bsBlocked`; 3 s between requests, stops when Cloudflare blocks)
   wantprices.js       want-list pages: Price / Check all prices / targets
   sellerwants.js      "♥?" seller check (how many of your wants a seller has)
   pageinfo.js         "Copy page info" button for live markup checks (options page, off by default)
