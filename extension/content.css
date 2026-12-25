@@ -255,3 +255,6 @@ form.cmf-takeover > *:not(#cmf-presets) { display: none !important; }
 #cmf-wpbar .cmf-wp-rank li { padding: 2px 0; }
 #cmf-wpbar .cmf-wp-rank a { color: #ffd34d; }
 #cmf-wpbar .cmf-wp-dim { opacity: .75; padding-top: 4px; }
+
+/* Price with the VAT that the listed price leaves out */
+.cmf-vat { color: #ffd34d; font-size: 12px; font-weight: 600; text-align: right; white-space: nowrap; }

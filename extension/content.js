@@ -65,7 +65,7 @@ function cmfCantBuy(row) {
 function cmfPriceText(el) {
   if (!el) return "";
   const copy = el.cloneNode(true);
-  copy.querySelectorAll("sup").forEach(s => s.replaceWith(" "));
+  copy.querySelectorAll("sup, .cmf-vat").forEach(s => s.replaceWith(" "));   // .cmf-vat: our own line, see showVat()
   return copy.textContent.replace(/([£€$]\s?\d[\d.,]*?[.,]\d{2})1(?!\d)/g, "$1 ");
 }
 
@@ -96,6 +96,7 @@ function vatMarkPercent(row) {
 // What to multiply an offer's listed price by to include VAT (e.g. 1.2), or 1 if
 // none is added: the raised 1, or a notice spelled out in the row or its tooltips
 function cmfVatFactor(row) {
+  if (row.dataset.cmfVatShown) return +row.dataset.cmfVatShown;   // our own line now says VAT too
   if (cmfHasVatMark(row)) return 1 + vatMarkPercent(row) / 100;
   const bits = [row.textContent || "", ...labels(row)];
   for (const t of bits) {
@@ -175,7 +176,10 @@ function readRow(row) {
   const amounts = rawPrice.match(/[£€$]\s?\d[\d.,]*\d|[£€$]\s?\d|\d[\d.,]*\s?[£€$]/g) || [];
   const priceText = (amounts[0] || rawPrice.split(/\s{2,}|\n/)[0] || "").trim();
   const ppText = (amounts[1] || "").trim();
-  const price = parseNumber(priceText);
+  const listed = parseNumber(priceText);
+  // The price you'd really pay for the card: with any VAT the listed price leaves out
+  const vat = cmfVatFactor(row);
+  const price = Math.round(listed * vat * 100) / 100;
 
   const qtyEl = row.querySelector(".item-count, .amount-container, [class*='amount']");
   const qty = qtyEl ? parseInt(qtyEl.textContent.replace(/\D/g, ""), 10) : NaN;
@@ -184,7 +188,7 @@ function readRow(row) {
   const name = nameEl ? normName(nameEl.textContent) : "";
   const printing = cmfPrinting(nameEl?.getAttribute("href"));
 
-  return { row, seller, country, lower, price, priceText, ppText, qty, name, printing };
+  return { row, seller, country, lower, price, listed, vat, priceText, ppText, qty, name, printing };
 }
 
 // A check only applies when the row actually shows that information
@@ -225,6 +229,39 @@ function rarityName(info) {
   for (const l of info.lower) { const k = l.replace(/^rarity:\s*/, ""); if (k in RARITY) return k; }
   return "";
 }
+// "£1.20 incl. VAT" under each copy of a price that leaves VAT out. Sealed product
+// pages already show their own total including VAT and P&P (booster.js).
+const SHOW_VAT = !cmfIsProductPage() || /\/Products\/Singles\//i.test(location.pathname);
+const realText = info => `${(info.priceText.match(/[£€$]/) || ["£"])[0]}${info.price.toFixed(2)}`;
+function showVat(info) {
+  const row = info.row;
+  if (!SHOW_VAT || info.vat === 1 || isNaN(info.price) || row.dataset.cmfVatShown) return;
+  row.dataset.cmfVatShown = String(info.vat);
+  for (const e of row.querySelectorAll(".color-primary")) {
+    if (parseNumber(cmfPriceText(e)) !== info.listed) continue;   // some icons have this class too
+    const line = el("div", "cmf-vat", `${realText(info)} incl. VAT`);
+    const box = e.parentElement;
+    if (box === row || box.matches(".price-container, .col-offer")) box.appendChild(line); else box.after(line);
+  }
+}
+
+// A card's offers come cheapest first by the listed price: put them in order of the
+// real one. Left alone if Cardmarket's own order isn't cheapest first.
+const SORT_REAL = /\/(Products\/Singles\/[^/]+|Cards)\/[^/]+/i.test(location.pathname) && !/\/Users\//i.test(location.pathname);
+let rowOrder = 0;
+function sortByReal(infos) {
+  if (!SORT_REAL) return;
+  for (const { row } of infos) if (!row.dataset.cmfOrder) row.dataset.cmfOrder = ++rowOrder;
+  const box = infos[0].row.parentElement;
+  if (infos.some(i => isNaN(i.price) || i.row.parentElement !== box)) return;
+  const theirs = [...infos].sort((a, b) => a.row.dataset.cmfOrder - b.row.dataset.cmfOrder);
+  if (theirs.some((i, n) => n && i.listed < theirs[n - 1].listed)) return;
+  const ours = [...theirs].sort((a, b) => a.price - b.price);
+  if (ours.every((i, n) => i === infos[n])) return;
+  const end = infos[infos.length - 1].row.nextSibling;   // keep what follows the offers in place
+  ours.forEach(i => box.insertBefore(i.row, end));
+}
+
 function apply() {
   document.documentElement.dataset.cmfReady = "1";
   const rows = findRows();
@@ -233,6 +270,8 @@ function apply() {
 
   if (!rows.length) { removeBadge(); renderGrid([]); return; }
   const infos = rows.map(readRow);
+  infos.forEach(showVat);
+  sortByReal(infos);
   rows.forEach(r => r.classList.add("cmf-done"));   // checked: allowed to show
   rows.forEach(addRowWantButton);
   hideWantedButtons(infos);
@@ -379,7 +418,9 @@ function makeCard(info) {
 
   const priceRow = el("div", "cmf-g-price");
   const priceBox = el("span", "cmf-g-pricebox");
-  priceBox.appendChild(el("span", null, info.priceText));
+  const plusVat = info.vat > 1 && !isNaN(info.price);
+  priceBox.appendChild(el("span", null, plusVat ? realText(info) : info.priceText));
+  if (plusVat) priceBox.appendChild(el("span", "cmf-g-pp", `incl. VAT (listed ${info.priceText})`));
   if (info.ppText) priceBox.appendChild(el("span", "cmf-g-pp", `+ ${info.ppText} P&P`));
   priceRow.appendChild(priceBox);
   if (!isNaN(info.qty)) priceRow.appendChild(el("span", "cmf-g-qty", "×" + info.qty));
@@ -460,7 +501,7 @@ function removeBadge() {
 
 function exportCsv() {
   const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["Card", "Seller", "Country", "Price", "P&P", "Quantity", "Page"].map(esc).join(",")];
+  const lines = [["Card", "Seller", "Country", "Price incl. VAT", "P&P", "Quantity", "Page"].map(esc).join(",")];
   for (const m of lastMatches) {
     lines.push([m.name, m.seller, m.country, isNaN(m.price) ? m.priceText : m.price, m.ppText ? parseNumber(m.ppText) : "", isNaN(m.qty) ? "" : m.qty, location.href].map(esc).join(","));
   }
@@ -477,7 +518,7 @@ function exportCsv() {
 // Re-run when "Load more" adds rows
 let pending = null;
 new MutationObserver(muts => {
-  const OURS = "#cmf-badge, #cmf-grid, #cmf-scroll, #cmf-presets, #cmf-wpop, #cmf-rpop, #cmf-mini, #cmf-fab, #cmf-imgpop, .cmf-want-btn, .cmf-sw, .cmf-bs";
+  const OURS = "#cmf-badge, #cmf-grid, #cmf-scroll, #cmf-presets, #cmf-wpop, #cmf-rpop, #cmf-mini, #cmf-fab, #cmf-imgpop, .cmf-want-btn, .cmf-sw, .cmf-bs, .cmf-vat";
   const ours = n => n.nodeType !== 1 || (n.matches && (n.matches(OURS) || n.closest(OURS)));
   if (muts.every(m => (m.target.closest && m.target.closest(OURS)) ||
                       [...m.addedNodes, ...m.removedNodes].every(ours) && (m.addedNodes.length || m.removedNodes.length))) return;

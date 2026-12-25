@@ -184,7 +184,7 @@
     let rows = [...merged.values()];
     const sort = new URL(location.href).searchParams.get("sortBy") || "";
     const nameOf = r => (r.querySelector("a[href*='/Products/'], a[href*='/Cards/']")?.textContent || "").trim().toLowerCase();
-    const priceOf = r => money(cmfPriceText(r.querySelector(".price-container, [class*='price']")));
+    const priceOf = r => money(cmfPriceText(r.querySelector(".price-container, [class*='price']"))) * cmfVatFactor(r);
     if (/^name/i.test(sort)) rows.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
     if (/^price/i.test(sort)) rows.sort((a, b) => priceOf(a) - priceOf(b));
     if (/desc$/i.test(sort)) rows.reverse();

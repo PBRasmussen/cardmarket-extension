@@ -16,6 +16,7 @@ const cmfHasLanguage = category =>
 // publish weights. First match wins; you can correct a product's weight on its page.
 const CMF_WEIGHTS = [
   [/\bcase\b/, 5500],
+  [/art series/, 200],   // full set of about 81 art cards
   [/sleeve/, 100], [/deck-?\s?box/, 150], [/playmat/, 400], [/dice/, 60], [/album|binder|portfolio/, 800],
   [/commander.*(display|set of|bundle of)|(display|set of).*commander/, 2200],
   [/collector.*(box|display)/, 500],

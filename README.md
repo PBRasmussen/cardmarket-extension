@@ -25,6 +25,9 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 **Other sealed products** (boxes, bundles, decks, sleeves…)
 - The same as booster pages: VAT and real P&P included, **Buying N**, cheapest first, combined-order sellers, and **Real price** on their lists. Postage uses an estimated weight (marked ≈), which you can correct on the product's page.
 
+**Prices with VAT** (singles and sellers' pages)
+- Offers marked ¹ show the price with VAT added ("£1.20 incl. VAT"), in the list and the grid. The max price filter, CSV and cheapest-first order on a card's page use it too. P&P stays separate.
+
 **Price history and targets** (sealed products)
 - The cheapest price for one, including VAT and P&P, is remembered whenever a product's prices are read: "down £6.00 since 18 Dec". Set a target on the product's page and anything at or below it turns green, on lists too.
 

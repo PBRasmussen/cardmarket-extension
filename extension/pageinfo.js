@@ -47,7 +47,7 @@
       offers: rows.length,
       offersWithMark: marked.length,
       notes: notes(),
-      rows: sample.map(r => ({ price: readRow(r).price, vatFactor: cmfVatFactor(r), html: cleanRow(r) }))
+      rows: sample.map(r => ({ price: readRow(r).listed, vatFactor: cmfVatFactor(r), html: cleanRow(r) }))
     }, null, 1);
   }
 
