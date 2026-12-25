@@ -258,3 +258,19 @@ form.cmf-takeover > *:not(#cmf-presets) { display: none !important; }
   #cmf-qtybar .cmf-options { display: inline-block; margin-left: auto; }
   #cmf-qtybar:not(.cmf-open) .cmf-opt { display: none; }
 }
+
+/* Offer rows on phones: let our longer price lines and the "Also among the cheapest"
+   link wrap, instead of pushing the page wider than the screen */
+#cmf-badge[hidden] { display: none !important; }
+#cmf-qtybar { max-width: 100%; box-sizing: border-box; }
+.article-row .text-nowrap:has(> .fonticon-shipping-methods),
+.article-row .text-nowrap:has(> .cmf-each),
+.article-row .text-nowrap:has(> .cmf-vat) { white-space: normal !important; }
+.article-row .col-sellerProductInfo, .article-row .col-seller, .article-row .col-product,
+.article-row .mobile-offer-container, .article-row .mobile-offer-container > * { min-width: 0; }
+.article-row .col-offer { flex-shrink: 1 !important; min-width: 0; }
+.cmf-each { white-space: normal; overflow-wrap: anywhere; }
+.article-row .col-seller:has(> .cmf-bs) { display: flex; flex-wrap: wrap !important; }
+.article-row .col-seller:has(> .cmf-bs) > .seller-info { min-width: 0; max-width: 100%; }
+.cmf-bs { flex-basis: 100%; min-width: 0; max-width: 100%; white-space: normal; }
+.cmf-bs button { white-space: normal; }

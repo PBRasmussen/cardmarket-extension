@@ -350,7 +350,7 @@ function showBadge(n, total) {
     document.body.appendChild(b);
   }
   b.querySelector("span").textContent = `${n} / ${total} match`;
-  b.querySelector("button").hidden = !settings.showCsv;
+  b.hidden = !settings.showCsv;   // the "N / N match" badge and its CSV button go together
   b.classList.toggle("cmf-warn", n === 0);
 }
 
