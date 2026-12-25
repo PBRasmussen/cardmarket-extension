@@ -142,7 +142,40 @@
     const each = perPack(r);
     r.classList.toggle("cmf-tgt-hit", target > 0 && each != null && each <= target);
   });
-  const processAll = () => { document.querySelectorAll(".article-row").forEach(processRow); sortRows(); paintTargets(); };
+  // Cart quantity follows "Buying N": as many as you're buying, or all this listing has
+  const cartAmount = row => { const own = cmfRowStock(row); return Math.max(1, own ? Math.min(qty, own) : qty); };
+  function setCartAmount(row) {
+    if (row.dataset.cmfAmt === String(qty)) return;   // already set for this quantity: leave any change you made
+    const want = cartAmount(row);
+    for (const sel of row.querySelectorAll("select[name^='amount[']")) {
+      const vals = [...sel.options].map(o => +o.value).filter(v => v <= want);
+      if (vals.length) { sel.value = String(Math.max(...vals)); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+    }
+    row.dataset.cmfAmt = String(qty);
+  }
+  // Phones: the cart button opens Cardmarket's pop-up with its own amount box (default 1)
+  let pending = null;
+  document.addEventListener("click", e => {
+    const link = e.target.closest?.(".article-row .mobile-cart, .article-row [data-modal*='PutInShoppingCart']");
+    if (link) pending = { n: cartAmount(link.closest(".article-row")), until: Date.now() + 8000 };
+  }, true);
+  function fillModal() {
+    if (!pending || Date.now() > pending.until) return;
+    const box = document.querySelector("#modal input[name*='amount' i]:not([type=hidden]), #modal input[type=number], #modal select[name*='amount' i]");
+    if (!box) return;
+    const max = +box.getAttribute("max") || Infinity;
+    const n = Math.min(pending.n, max);
+    if (box.tagName === "SELECT") {
+      const vals = [...box.options].map(o => +o.value).filter(v => v <= n);
+      if (vals.length) box.value = String(Math.max(...vals));
+    } else box.value = String(n);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    pending = null;
+  }
+  new MutationObserver(fillModal).observe(document.documentElement, { childList: true, subtree: true });
+
+  const processAll = () => { document.querySelectorAll(".article-row").forEach(r => { processRow(r); setCartAmount(r); }); sortRows(); paintTargets(); };
 
   function paintNote(extra) {
     const note = document.querySelector("#cmf-qtybar .cmf-qty-note:not(.cmf-bs-status)");
