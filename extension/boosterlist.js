@@ -28,18 +28,6 @@
     return parseFloat(v);
   };
 
-  // Same rule as booster.js / mtg-tools pricing.js → postage()
-  function postage(countryName, price, n) {
-    const id = CMF_SHIP.countries[countryName];
-    const table = id && CMF_SHIP.shipping[id];
-    if (!table) return null;
-    const band = CMF_SHIP.valueBandsEur.findIndex(x => x >= (price * n) / CMF_SHIP.eurToGbp.eu);
-    if (band < 0) return null;
-    const eur = table[CMF_SHIP.weightBand(n)]?.[band];
-    if (eur == null) return null;
-    return Math.round(eur * (id == CMF_SHIP.UK ? CMF_SHIP.eurToGbp.uk : CMF_SHIP.eurToGbp.eu) * 100) / 100;
-  }
-
   function offerCountry(row, fallbackId) {
     for (const e of row.querySelectorAll("[aria-label],[data-bs-original-title],[title]")) {
       const t = e.getAttribute("aria-label") || e.getAttribute("data-bs-original-title") || e.getAttribute("title") || "";
@@ -53,7 +41,7 @@
     const u = new URL(href, location.href);
     u.searchParams.set("language", "1");
     if (ukOnly) u.searchParams.set("sellerCountry", "13");
-    const key = `cmf-real3:${u.pathname}${u.search}:${qty}`;
+    const key = `cmf-real4:${u.pathname}${u.search}:${qty}`;
     try { const c = JSON.parse(sessionStorage.getItem(key) || "null"); if (c) return c; } catch {}
 
     const res = await fetch(u.toString(), { credentials: "include" });
@@ -72,7 +60,7 @@
       if (isNaN(price) || (avail && avail < qty)) continue;
       offers++;
       const country = offerCountry(row, sc);
-      const post = postage(country, price, qty);
+      const post = cmfPostage(country, price, qty, vat);
       if (post == null) continue;
       const each = price + post / qty;
       if (!best || each < best.each) best = { each, price, post, country, vat };
@@ -119,7 +107,7 @@
           else if (r.error === "norate") out.textContent = "No postage rate for these sellers";
           else {
             out.textContent = `£${r.each.toFixed(2)}/pack incl. P&P${qty > 1 ? ` (buying ${qty})` : ""} · ${r.country}`;
-            out.title = `£${r.price.toFixed(2)}${r.vat > 1 ? ` (incl. ${Math.round((r.vat - 1) * 100)}% VAT)` : ""} + £${r.post.toFixed(2)} P&P${qty > 1 ? ` for ${qty}` : ""} · checked the first ${r.offers} ${where} offers`;
+            out.title = `£${r.price.toFixed(2)}${r.vat > 1 ? ` (incl. ${Math.round((r.vat - 1) * 100)}% VAT)` : ""} + £${r.post.toFixed(2)} P&P${qty > 1 ? ` for ${qty}` : ""}${r.vat > 1 ? " incl. VAT" : ""} · checked the first ${r.offers} ${where} offers`;
             btn.remove();
           }
         } catch {
