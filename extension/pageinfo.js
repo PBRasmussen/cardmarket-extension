@@ -9,7 +9,7 @@
     const seller = row.querySelector("a[href*='/Users/']")?.textContent.trim();
     const c = row.cloneNode(true);
     c.querySelectorAll("[class^='cmf-'], [class*=' cmf-']").forEach(e => {
-      if (/^(BUTTON|LABEL)$/.test(e.tagName) || e.matches(".cmf-each, .cmf-sw")) e.remove();
+      if (/^(BUTTON|LABEL)$/.test(e.tagName) || e.matches(".cmf-each, .cmf-sw, .cmf-bs")) e.remove();
     });
     c.querySelectorAll("svg, script, style").forEach(e => e.replaceChildren());
     c.querySelectorAll("select").forEach(s => [...s.options].slice(2).forEach(o => o.remove()));

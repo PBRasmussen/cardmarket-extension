@@ -1,9 +1,9 @@
 // Postage data bundled from github.com/PBRasmussen/mtg-tools (data/shipping.json,
-// data/meta.json, boosters/js/config.js; EU rate set to 0.833 to match Cardmarket) — data dated 2026-12-08.
+// data/meta.json, boosters/js/config.js; EU rate set to 0.8373 to match a Cardmarket basket on 2026-12-25) — data dated 2026-12-08.
 // shipping: countryId → weight band (g) → EUR cost per order-value band.
 var CMF_SHIP = {
   updated: "2026-12-08",
-  eurToGbp: {"uk": 0.8115, "eu": 0.833},
+  eurToGbp: {"uk": 0.8115, "eu": 0.8373},
   UK: 13,
   valueBandsEur: [25, 50, 75, 100, 150, 200, 300, 500],
   weightBand: n => (n == 1 ? 100 : n <= 5 ? 250 : 500),

@@ -4,6 +4,24 @@
 // offer's P&P is worked out for that quantity using the postage tables bundled
 // from mtg-tools (shipdata.js), the same rule as the booster prices app.
 
+// Postage in GBP for n packs at `price` (GBP, incl. any VAT) each from a seller in that
+// country, or null if there's no rate — mtg-tools boosters/js/pricing.js → postage().
+// Where VAT is added on top, Cardmarket charges it on the shipping too (checked against a
+// basket: VAT was 20% of articles + shipping), and picks the rate by the value before VAT.
+// Shared with boosterlist.js and boostersellers.js.
+function cmfPostage(countryName, price, n, vat = 1) {
+  const id = CMF_SHIP.countries[countryName];
+  const table = id && CMF_SHIP.shipping[id];
+  if (!table) return null;
+  const valueEur = (price / vat * n) / CMF_SHIP.eurToGbp.eu;
+  const band = CMF_SHIP.valueBandsEur.findIndex(x => x >= valueEur);
+  if (band < 0) return null;
+  const eur = table[CMF_SHIP.weightBand(n)]?.[band];
+  if (eur == null) return null;
+  const rate = id == CMF_SHIP.UK ? CMF_SHIP.eurToGbp.uk : CMF_SHIP.eurToGbp.eu;
+  return Math.round(eur * rate * vat * 100) / 100;
+}
+
 (() => {
   if (!/\/Products\/Boosters\/[^/?#]+/i.test(location.pathname)) return;
 
@@ -30,21 +48,6 @@
     else v = v.replace(/[.,]/g, "");
     return parseFloat(v);
   };
-
-  // Postage in GBP for n packs at `price` (GBP) each from a seller in that country,
-  // or null if there's no rate — mtg-tools boosters/js/pricing.js → postage()
-  function postage(countryName, price, n) {
-    const id = CMF_SHIP.countries[countryName];
-    const table = id && CMF_SHIP.shipping[id];
-    if (!table) return null;
-    const valueEur = (price * n) / CMF_SHIP.eurToGbp.eu;
-    const band = CMF_SHIP.valueBandsEur.findIndex(x => x >= valueEur);
-    if (band < 0) return null;
-    const eur = table[CMF_SHIP.weightBand(n)]?.[band];
-    if (eur == null) return null;
-    const rate = id == CMF_SHIP.UK ? CMF_SHIP.eurToGbp.uk : CMF_SHIP.eurToGbp.eu;
-    return Math.round(eur * rate * 100) / 100;
-  }
 
   function rowCountry(row) {
     for (const e of row.querySelectorAll("[aria-label],[data-bs-original-title],[title]")) {
@@ -100,7 +103,7 @@
     if (typeof cmfCantBuy === "function" && cmfCantBuy(row)) return null;   // can't be bought: sort last
     const p = plan(row);
     if (!p) return null;
-    const post = postage(rowCountry(row), p.unit, qty);
+    const post = cmfPostage(rowCountry(row), p.unit, qty, +row.dataset.cmfVat || 1);
     return post == null ? null : p.unit + post / qty;
   }
 
@@ -130,9 +133,9 @@
     // so the real postage is shown for 1 as well
     const sym = (ppSpans[0].textContent.match(/[£€$]/) || ["£"])[0];
     const fmt = v => `${sym}${v.toFixed(2)}`;
-    const post = postage(rowCountry(row), price, qty);
+    const post = cmfPostage(rowCountry(row), price, qty, vat);
     const ap = approx() ? "≈" : "";
-    const notes = [vat > 1 ? `incl. ${Math.round((vat - 1) * 100)}% VAT` : "",
+    const notes = [vat > 1 ? `incl. ${Math.round((vat - 1) * 100)}% VAT on both` : "",
                    p.extra ? `${p.extra} of them from their other listing(s)` : ""].filter(Boolean).join(", ");
     for (const s of ppSpans) {
       if (post == null) { setText(s, `${isNaN(pp1) ? "" : fmt(pp1) + " · "}no postage rate for ${qty}`); continue; }

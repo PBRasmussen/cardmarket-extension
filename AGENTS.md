@@ -26,6 +26,7 @@ extension/            the extension itself (zip the *contents* of this folder to
   shipdata.js         var CMF_SHIP — postage tables bundled from mtg-tools
   booster.js          booster product pages: English/UK params, Buying N, real P&P, per-pack sort
   boosterlist.js      booster lists: "Real price" (1 pack, any country, incl. P&P)
+  boostersellers.js   booster pages: "Also among the cheapest for N other boosters" (fetches mtg-tools' published data/*.json from GitHub Pages)
   wantprices.js       want-list pages: Price / Check all prices / targets
   sellerwants.js      "♥?" seller check (how many of your wants a seller has)
   pageinfo.js         "Copy page info" button for live markup checks (options page, off by default)
@@ -66,10 +67,10 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 ## Postage
 
 - `shipdata.js` = mtg-tools `data/shipping.json` + `meta.json`: `shipping[countryId][weightBand][valueBand]` in EUR, value bands €25/50/75/100/150/200/300/500; `weightBand(n)`: 1 → 100 g, ≤5 → 250 g, else 500 g. UK country id is 13.
-- Rates: `eurToGbp.uk = 0.8115`, `eurToGbp.eu = 0.833` (mtg-tools still has 0.862; 0.833 matched a Cardmarket basket for a Czech seller). Unresolved which is current — verify against a real basket before changing.
+- Rates: `eurToGbp.uk = 0.8115`, `eurToGbp.eu = 0.8373`. The EU rate comes from a basket on 2026-12-25 (Poland, 5 packs: £16.26 shipping for €19.42); it was 0.833 in an earlier basket, so it drifts. mtg-tools still has 0.862, which is wrong.
 - Cardmarket's P&P shown on list rows is **not** the real postage to the UK; the tables are.
 - Data only covers up to 10 packs (500 g); booster.js offers quantities up to 36 and marks postage above 10 as an estimate (≈).
-- Most EU sellers' offers add VAT on top of the listed price: `<sup class="vatWarning">&nbsp;1</sup>` right after the price's `.color-primary` (in both the desktop and mobile copies), with the tooltip "You have to pay an additional 20% VAT. The final amount will be shown in your shopping cart." There is no footnote. Confirmed on a live singles product page; booster pages not checked yet. `cmfVatFactor(row)` (global, in content.js) reads it. **Always read prices with `cmfPriceText(el)`**, so the marker's digit can't run into the price.
+- Most EU sellers' offers add VAT on top of the listed price: `<sup class="vatWarning">&nbsp;1</sup>` right after the price's `.color-primary` (in both the desktop and mobile copies), with the tooltip "You have to pay an additional 20% VAT. The final amount will be shown in your shopping cart." There is no footnote. Confirmed on live singles and booster product pages. The same basket showed VAT is charged on articles + shipping (+ the small Trustee fee, which the extension leaves out), so `cmfPostage(country, price, n, vat)` (global, in booster.js) includes it. `cmfVatFactor(row)` (global, in content.js) reads it. **Always read prices with `cmfPriceText(el)`**, so the marker's digit can't run into the price.
 - "Buying N" combines a seller's separate listings of the same booster (`plan()` in booster.js), topping up from their cheapest other listings.
 
 ## Testing

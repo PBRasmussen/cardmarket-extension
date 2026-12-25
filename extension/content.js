@@ -478,7 +478,7 @@ function exportCsv() {
 // Re-run when "Load more" adds rows
 let pending = null;
 new MutationObserver(muts => {
-  const OURS = "#cmf-badge, #cmf-grid, #cmf-scroll, #cmf-presets, #cmf-wpop, #cmf-rpop, #cmf-mini, #cmf-fab, #cmf-imgpop, .cmf-want-btn, .cmf-sw";
+  const OURS = "#cmf-badge, #cmf-grid, #cmf-scroll, #cmf-presets, #cmf-wpop, #cmf-rpop, #cmf-mini, #cmf-fab, #cmf-imgpop, .cmf-want-btn, .cmf-sw, .cmf-bs";
   const ours = n => n.nodeType !== 1 || (n.matches && (n.matches(OURS) || n.closest(OURS)));
   if (muts.every(m => (m.target.closest && m.target.closest(OURS)) ||
                       [...m.addedNodes, ...m.removedNodes].every(ours) && (m.addedNodes.length || m.removedNodes.length))) return;

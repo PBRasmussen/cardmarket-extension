@@ -47,6 +47,7 @@
         "shipdata.js",
         "booster.js",
         "boosterlist.js",
+        "boostersellers.js",
         "wantprices.js",
         "sellerwants.js",
         "pageinfo.js"
