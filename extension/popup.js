@@ -1,4 +1,4 @@
-const DEFAULTS = { endless: true, hideUnbuyable: true, enabled: false, language: "English", country: "United Kingdom", maxPrice: "", minQty: "", mode: "hide", showCsv: false, showPageInfo: false, nonStandardWords: "welcome, promo, sample, box topper, buy-a-box, buy a box, relic token, demo, duels of the planeswalkers, secret lair, creature forge, prerelease, pre-release, pre release" };
+const DEFAULTS = { endless: true, hideUnbuyable: true, enabled: false, language: "English", country: "United Kingdom", maxPrice: "", minQty: "", mode: "hide", nonStandardWords: "welcome, promo, sample, box topper, buy-a-box, buy a box, relic token, demo, duels of the planeswalkers, secret lair, creature forge, prerelease, pre-release, pre release" };
 const ids = Object.keys(DEFAULTS);
 const saved = document.getElementById("saved");
 let t;

@@ -28,8 +28,9 @@ extension/            the extension itself (zip the *contents* of this folder to
   boosterlist.js      booster lists: "Real price" (1 pack, any country, incl. P&P)
   wantprices.js       want-list pages: Price / Check all prices / targets
   sellerwants.js      "♥?" seller check (how many of your wants a seller has)
-  pageinfo.js         "Copy page info" button for live markup checks (popup option, off by default)
+  pageinfo.js         "Copy page info" button for live markup checks (options page, off by default)
   popup.html/.js      toolbar popup settings
+  options.html/.js    options page (Firefox add-ons settings): show CSV / Copy page info buttons
 .github/workflows/release.yml   sign + publish pipeline
 ```
 

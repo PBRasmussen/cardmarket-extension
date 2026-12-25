@@ -1,4 +1,4 @@
-// Cardmarket Listing Filter — "Copy page info" button (popup option, off by default)
+// Cardmarket Listing Filter — "Copy page info" button (options page, off by default)
 // Copies a couple of offer rows, the page's VAT/footnote text and how the extension
 // reads them, to paste into a chat when checking the live site's markup.
 // Seller names, form tokens and want-list IDs are left out. Nothing is sent anywhere.

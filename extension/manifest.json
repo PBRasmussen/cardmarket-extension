@@ -18,6 +18,9 @@
     "default_popup": "popup.html",
     "default_icon": "icon.svg"
   },
+  "options_ui": {
+    "page": "options.html"
+  },
   "content_scripts": [
     {
       "matches": [
