@@ -250,3 +250,11 @@ form.cmf-takeover > *:not(#cmf-presets) { display: none !important; }
 
 /* Price with the VAT that the listed price leaves out */
 .cmf-vat { color: #ffd34d; font-size: 12px; font-weight: 600; text-align: right; white-space: nowrap; }
+#cmf-wpbar .cmf-wp-head { margin: 10px 0 4px; font-size: 14px; }
+
+/* Sealed product pages on phones: just Buying, the price line and Options until opened */
+#cmf-qtybar .cmf-options { display: none; }
+@media (max-width: 767.98px) {
+  #cmf-qtybar .cmf-options { display: inline-block; margin-left: auto; }
+  #cmf-qtybar:not(.cmf-open) .cmf-opt { display: none; }
+}

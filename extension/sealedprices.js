@@ -58,6 +58,7 @@ function cmfPriceStory(points) {
       line.className = "cmf-hist";
       const text = document.createElement("span");
       const label = document.createElement("label");
+      label.className = "cmf-opt";
       label.title = "Offers at or below this, including VAT and P&P, are highlighted";
       const input = document.createElement("input");
       Object.assign(input, { type: "number", min: "0", step: "0.01", inputMode: "decimal", className: "cmf-hist-tgt" });

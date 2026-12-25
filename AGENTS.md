@@ -31,7 +31,8 @@ extension/            the extension itself (zip the *contents* of this folder to
   booster.js          sealed product pages (boosters and everything else but singles): English/UK params, Buying N, real P&P, sort, weight box
   boosterlist.js      sealed product lists: "Real price" (1 item, any country, incl. VAT and P&P)
   boostersellers.js   sealed product pages: "Also among the cheapest for N other products" (mtg-tools' published data/*.json from GitHub Pages, overridden per booster by newer prices the extension reads itself: storage keys `bs:<slug>` for boosters, `bs:<Category>/<slug>` for other products, which are only known once their page has been opened, plus `bsRun`/`bsBlocked`; 3 s between requests, stops when Cloudflare blocks)
-  wantprices.js       want-list pages: Price / Check all prices / targets / Best sellers (ranked from the offers already fetched)
+  wantmix.js          cmfBestMix(): cheapest mix of sellers for a want list incl. P&P (pure function; check changes against a brute-force search on small random lists)
+  wantprices.js       want-list pages: Price / Check all prices / targets / Where to buy (cheapest mix + seller ranking, from the offers already fetched)
   sellerwants.js      "♥?" seller check (how many of your wants a seller has)
   pageinfo.js         "Copy page info" button for live markup checks (options page, off by default)
   popup.html/.js      toolbar popup settings

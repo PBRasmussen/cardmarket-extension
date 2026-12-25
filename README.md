@@ -32,7 +32,7 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 - The cheapest price for one, including VAT and P&P, is remembered whenever a product's prices are read: "down £6.00 since 18 Dec". Set a target on the product's page and anything at or below it turns green, on lists too.
 
 **Want lists**
-- **Best sellers**: after **Check all prices**, sellers ranked by how many of the list they have, with the total including estimated P&P.
+- **Where to buy**: after **Check all prices**, the cheapest mix of sellers for the whole list including VAT and estimated P&P, then the sellers who have the most of it.
 - Cards are matched by printing, not just by name.
 - **Price** per card / **Check all prices** with a total (cheapest English offer matching the want's sets, condition and foil), plus per-card target prices.
 
