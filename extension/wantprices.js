@@ -4,7 +4,8 @@
 // setting), and "Check all" does every card and totals the list. You can set a
 // target price per card; it's highlighted when the cheapest offer is at or below it.
 // Prices are per card, including any VAT added on top, before P&P. The offers seen along
-// the way also rank the sellers who have the most of the list ("Best sellers").
+// the way also give the cheapest mix of sellers for the whole list and the sellers who
+// have the most of it ("Where to buy").
 // Nothing is fetched until you tap.
 
 (() => {
@@ -129,18 +130,19 @@
     paint(w);
   }
 
-  let bar;
+  let bar, checking = false;
   function buildBar() {
     if (document.getElementById("cmf-wpbar")) return;
     const anchor = document.querySelector("table.data-table") || document.querySelector(".accordion-item")?.parentElement;
     if (!anchor) return;
     bar = document.createElement("div");
     bar.id = "cmf-wpbar";
-    bar.innerHTML = `<button type="button" class="cmf-wp-all">Check all prices</button><button type="button" class="cmf-wp-sellers" hidden>Best sellers ▾</button><span class="cmf-wp-total"></span><div class="cmf-wp-rank" hidden></div>`;
+    bar.innerHTML = `<button type="button" class="cmf-wp-all">Check all prices</button><button type="button" class="cmf-wp-sellers" hidden>Where to buy ▾</button><span class="cmf-wp-total"></span><div class="cmf-wp-rank" hidden></div>`;
     anchor.before(bar);
     bar.querySelector(".cmf-wp-all").onclick = async e => {
       const btn = e.currentTarget;
-      btn.disabled = true;
+      btn.disabled = checking = true;
+      showSellers(false);
       const seen = new Set();
       const list = wants().filter(w => !seen.has(w.key) && seen.add(w.key));
       for (let i = 0; i < list.length; i++) {
@@ -153,7 +155,8 @@
       }
       btn.disabled = false;
       btn.textContent = "Check all prices";
-      if (rankSellers().length) showSellers(true);
+      checking = false;
+      if ([...results.values()].some(r => r.offers)) showSellers(true);
     };
     bar.querySelector(".cmf-wp-sellers").onclick = () => showSellers(bar.querySelector(".cmf-wp-rank").hidden);
     paintTotal();
@@ -179,42 +182,73 @@
       }
     }
     for (const s of sellers.values()) {
-      // Weight is an estimate: about 2 g a card plus the envelope
-      s.post = cmfPostage(s.country, s.cost, 1, s.vat, 15 + 2 * s.cards);
+      s.post = cmfPostage(s.country, s.cost, 1, s.vat, cmfCardGrams(s.cards));
       s.total = s.cost + (s.post || 0);
     }
     return [...sellers.values()].filter(s => s.items.size >= 2)
       .sort((a, b) => b.items.size - a.items.size || b.cards - a.cards || (a.post == null) - (b.post == null) || a.total - b.total);
   }
 
+  // The cheapest mix of sellers for everything checked so far (wantmix.js)
+  function bestMix() {
+    const priced = uniqueWants().filter(w => results.get(w.key)?.offers);
+    const found = cmfBestMix(priced.map(w => ({ amount: w.amount, offers: results.get(w.key).offers })));
+    if (found) for (const p of [found.mix, found.simple])
+      for (const o of p.orders) o.items = o.items.map(x => ({ w: priced[x.i], n: x.n, cost: x.cost }));
+    return found;
+  }
 
-  function showSellers(open) {
+  // One seller: a line that opens to show the cards. `lead` is the bold start of the line.
+  function sellerLine(s, lead, notes) {
+    const [, lang, game] = location.pathname.split("/");
+    const d = cmfEl("details"), sum = cmfEl("summary");
+    sum.append(cmfEl("b", null, lead), ` · ${s.seller}${s.country ? ` (${s.country})` : ""} · `,
+      cmfEl("b", null, `${s.post == null ? "" : "≈"}${fmt(s.total)}`),
+      s.post == null ? " + P&P" : ` incl. ≈${fmt(s.post)} P&P`);
+    const ul = cmfEl("ul");
+    for (const { w, n, cost } of s.items)
+      ul.appendChild(cmfEl("li", null, `${n}× ${w.name}${n < w.amount ? ` (you want ${w.amount})` : ""} · ${fmt(cost)}`));
+    notes.forEach(t => ul.appendChild(cmfEl("li", "cmf-wp-dim", t)));
+    const a = cmfEl("a", null, "Everything they have from this list");
+    a.href = `/${lang}/${game}/Users/${encodeURIComponent(s.seller)}/Offers/Singles?idWantslist=${listId}`;
+    const li = cmfEl("li"); li.appendChild(a); ul.appendChild(li);
+    d.append(sum, ul);
+    return d;
+  }
+
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  let drawing = 0;
+  async function showSellers(open) {
     const box = document.querySelector("#cmf-wpbar .cmf-wp-rank");
-    const btn = document.querySelector("#cmf-wpbar .cmf-wp-sellers");
     if (!box) return;
     box.hidden = !open;
-    btn.textContent = `Best sellers ${open ? "▴" : "▾"}`;
+    document.querySelector("#cmf-wpbar .cmf-wp-sellers").textContent = `Where to buy ${open ? "▴" : "▾"}`;
+    const mine = ++drawing;
     if (!open) return;
-    const [, lang, game] = location.pathname.split("/");
-    const all = uniqueWants(), list = rankSellers();
+    box.replaceChildren("Working out the cheapest mix of sellers…");
+    await new Promise(r => setTimeout(r, 50));   // let that show first
+    if (mine !== drawing) return;
+
+    const found = bestMix(), all = uniqueWants();
+    const wanted = all.reduce((n, w) => n + w.amount, 0);
     box.replaceChildren();
-    if (!list.length) { box.append("No seller has two or more of the cards checked so far."); return; }
-    for (const s of list.slice(0, 20)) {
-      const d = cmfEl("details"), sum = cmfEl("summary");
-      sum.append(cmfEl("b", null, `${s.items.size} of ${all.length}`), ` · ${s.seller}${s.country ? ` (${s.country})` : ""} · `,
-        cmfEl("b", null, `${s.post == null ? "" : "≈"}${fmt(s.total)}`),
-        s.post == null ? " + P&P" : ` incl. ≈${fmt(s.post)} P&P`);
-      d.appendChild(sum);
-      const ul = cmfEl("ul");
-      for (const { w, n, cost } of s.items.values())
-        ul.appendChild(cmfEl("li", null, `${n}× ${w.name}${n < w.amount ? ` (you want ${w.amount})` : ""} · ${fmt(cost)}`));
-      const a = cmfEl("a", null, "Everything they have from this list");
-      a.href = `/${lang}/${game}/Users/${encodeURIComponent(s.seller)}/Offers/Singles?idWantslist=${listId}`;
-      const li = cmfEl("li"); li.appendChild(a);
-      ul.append(cmfEl("li", "cmf-wp-dim", s.extra >= 0.01 ? `${fmt(s.extra)} more than the cheapest offer for each, before P&P` : "The cheapest offer for every one of these"), li);
-      d.appendChild(ul);
-      box.appendChild(d);
+    if (found) {
+      const { mix, simple } = found;
+      const head = cmfEl("div", "cmf-wp-head");
+      head.append("Cheapest mix: ", cmfEl("b", null, `≈${fmt(mix.total)}`), ` for ${mix.cards} of ${plural(wanted, "card")} from ${plural(mix.orders.length, "seller")}, incl. VAT and P&P`);
+      box.appendChild(head);
+      const saved = simple.total - mix.total;
+      if (simple.cards === mix.cards && saved >= 0.01)
+        box.appendChild(cmfEl("div", "cmf-wp-dim", `${fmt(saved)} less than buying each card at its lowest price (${plural(simple.orders.length, "seller")}, ≈${fmt(simple.total)} with P&P)`));
+      mix.orders.forEach(o => box.appendChild(sellerLine(o, plural(o.cards, "card"), [])));
+      const unchecked = all.filter(w => !results.has(w.key) || results.get(w.key).error === "check").length;
+      if (unchecked) box.appendChild(cmfEl("div", "cmf-wp-dim", `${plural(unchecked, "card")} on the list not checked yet, so not counted here`));
     }
+    const list = rankSellers();
+    box.appendChild(cmfEl("div", "cmf-wp-head", list.length ? "Sellers with the most from this list" : "No seller has two or more of the cards checked so far"));
+    for (const s of list.slice(0, 20))
+      box.appendChild(sellerLine({ ...s, items: [...s.items.values()] }, `${s.items.size} of ${all.length}`,
+        [s.extra >= 0.01 ? `${fmt(s.extra)} more than the cheapest offer for each, before P&P` : "The cheapest offer for every one of these"]));
     box.appendChild(cmfEl("div", "cmf-wp-dim", "From the cheapest 50 offers for each card, so sellers may have more than shown. VAT included; P&P is an estimate."));
   }
 
@@ -233,7 +267,7 @@
       }
     }
     document.querySelector("#cmf-wpbar .cmf-wp-sellers").hidden = !priced;
-    if (!document.querySelector("#cmf-wpbar .cmf-wp-rank").hidden) showSellers(true);
+    if (!checking && !document.querySelector("#cmf-wpbar .cmf-wp-rank").hidden) showSellers(true);
     el.textContent = priced
       ? `Total ${fmt(total)} for ${priced} of ${cards} cards · cheapest English, matching your sets & condition, before P&P${hits ? ` · ${hits} at/below target` : ""}`
       : `${cards} cards · tap Price on a card, or Check all`;

@@ -149,6 +149,7 @@
     if (!note) return;
     const n = document.querySelectorAll(".article-row:not(.cmf-qty-short)").length;
     const order = sortMode === "perpack" ? `cheapest per ${NOUN} incl. P&P` : "Cardmarket's order";
+    note.classList.toggle("cmf-opt", !extra);   // progress always shows
     note.textContent = extra || `${n} offer${n === 1 ? "" : "s"}${qty > 1 ? ` with ${qty}+ available (a seller's listings combined)` : ""} · sorted by ${order} · real P&P for ${qty} to the UK (postage data ${CMF_SHIP.updated})` +
       (approx() ? ` · ≈ based on an estimated weight of ${orderGrams() >= 1000 ? (orderGrams() / 1000).toFixed(1) + " kg" : orderGrams() + " g"}` : "");
   }
@@ -196,11 +197,13 @@
     if (!firstRow) return;
     const bar = document.createElement("div");
     bar.id = "cmf-qtybar";
-    bar.innerHTML = `<button type="button" class="cmf-bchip cmf-uk"></button>
+    // On phones only Buying, the price line and Options show (.cmf-opt: behind Options)
+    bar.innerHTML = `<button type="button" class="cmf-bchip cmf-uk cmf-opt"></button>
       <label>Buying <select class="cmf-qty"></select> <span class="cmf-noun"></span></label>
-      <label>Sort <select class="cmf-sort"><option value="perpack">Cheapest per item</option><option value="cardmarket">Cardmarket's order</option></select></label>
-      <label class="cmf-wt-label" title="Estimated weight of one, used for the postage. Correct it if you know better; clear it to go back to the estimate.">Weight <input type="number" class="cmf-wt" min="1" step="10" inputmode="numeric"> g each</label>
-      <span class="cmf-qty-note"></span>`;
+      <button type="button" class="cmf-bchip cmf-options" aria-expanded="false"></button>
+      <label class="cmf-opt">Sort <select class="cmf-sort"><option value="perpack">Cheapest per item</option><option value="cardmarket">Cardmarket's order</option></select></label>
+      <label class="cmf-wt-label cmf-opt" title="Estimated weight of one, used for the postage. Correct it if you know better; clear it to go back to the estimate.">Weight <input type="number" class="cmf-wt" min="1" step="10" inputmode="numeric"> g each</label>
+      <span class="cmf-qty-note cmf-opt"></span>`;
     bar.querySelector(".cmf-noun").textContent = `${NOUN}(s)`;
     if (isBooster) {   // loose boosters' weights are known
       bar.querySelector(".cmf-sort option").textContent = "Cheapest per pack";
@@ -219,6 +222,16 @@
         paintNote();
       };
     }
+    // The button says so when something behind it isn't as usual
+    const optBtn = bar.querySelector(".cmf-options");
+    const paintOptions = () => {
+      const open = bar.classList.contains("cmf-open");
+      const set = [prefs.boosterUK && "UK only", sortMode !== "perpack" && "Cardmarket's order"].filter(Boolean);
+      optBtn.textContent = `Options${set.map(x => ` · ${x}`).join("")} ${open ? "▴" : "▾"}`;
+      optBtn.setAttribute("aria-expanded", open);
+    };
+    optBtn.onclick = () => { bar.classList.toggle("cmf-open"); paintOptions(); };
+    paintOptions();
     const sel = bar.querySelector(".cmf-qty");
     const opts = QTYS.includes(qty) ? QTYS : [...QTYS, qty].sort((a, b) => a - b);
     opts.forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = n; sel.appendChild(o); });
@@ -235,6 +248,7 @@
     sortSel.onchange = () => {
       sortMode = sortSel.value;
       browser.storage.local.set({ boosterSort: sortMode });
+      paintOptions();
       processAll();
       paintNote();
       loadMoreIfShort();

@@ -52,6 +52,7 @@
         "booster.js",
         "boosterlist.js",
         "boostersellers.js",
+        "wantmix.js",
         "wantprices.js",
         "sellerwants.js",
         "pageinfo.js"

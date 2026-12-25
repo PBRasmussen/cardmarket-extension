@@ -189,7 +189,7 @@
     const bar = document.getElementById("cmf-qtybar");
     if (!bar) return;
     let line = bar.querySelector(".cmf-bs-status");
-    if (!line) { line = cmfEl("span", "cmf-qty-note cmf-bs-status"); bar.appendChild(line); }
+    if (!line) { line = cmfEl("span", "cmf-qty-note cmf-bs-status cmf-opt"); bar.appendChild(line); }
     line.replaceChildren(text);
     if (button) { const b = cmfEl("button", "cmf-bchip", button); b.type = "button"; b.onclick = onclick; line.append(" ", b); }
   }
