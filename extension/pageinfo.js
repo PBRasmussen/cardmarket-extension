@@ -1,5 +1,5 @@
 // Cardmarket Listing Filter — "Copy page info" button (options page, off by default)
-// Copies a couple of offer rows, the page's VAT/footnote text and how the extension
+// Copies a couple of offer rows (or, on the shopping cart, a couple of shipments), the page's VAT/footnote text and how the extension
 // reads them, to paste into a chat when checking the live site's markup.
 // Seller names, form tokens and want-list IDs are left out. Nothing is sent anywhere.
 
@@ -34,7 +34,42 @@
       .slice(0, 10).map(e => e.outerHTML.replace(/\/Users\/[^/"'?#&\s]+/g, "/Users/SELLER").replace(/\s+/g, " ").slice(0, 900));
   }
 
+  // Shopping cart: each seller's shipment block (items, shipping method and cost), with
+  // seller names, form values and anything address-like left out
+  const isCart = () => /\/ShoppingCart/i.test(location.pathname);
+  function cleanBlock(el) {
+    const c = el.cloneNode(true);
+    c.querySelectorAll("svg, script, style, img").forEach(e => e.replaceChildren());
+    c.querySelectorAll("address, [class*='address' i], [id*='address' i]").forEach(e => e.replaceWith("[address removed]"));
+    c.querySelectorAll("input, button, textarea").forEach(i => { if (i.hasAttribute("value")) i.setAttribute("value", "…"); i.textContent = i.tagName === "TEXTAREA" ? "" : i.textContent; });
+    for (const e of [c, ...c.querySelectorAll("*")])
+      for (const a of [...e.attributes]) if (/token|csrf|nonce/i.test(a.name)) e.setAttribute(a.name, "…");
+    let html = c.outerHTML.replace(/\/Users\/[^/"'?#&\s]+/g, "/Users/SELLER").replace(/\s+/g, " ");
+    for (const a of el.querySelectorAll("a[href*='/Users/']")) { const n = a.textContent.trim(); if (n.length > 1) html = html.split(n).join("SELLER"); }
+    return html.slice(0, 15000);
+  }
+  function collectCart() {
+    const shipping = /shipping|postage|P&P/i;
+    const blocks = [];
+    for (const a of document.querySelectorAll("a[href*='/Users/']")) {
+      if (a.closest("header, nav, #cmf-pageinfo")) continue;
+      let el = a.parentElement;
+      while (el && el !== document.body && !(shipping.test(el.textContent) && /[£€]\s?\d/.test(el.textContent) && el.querySelector("[class*='article' i], tr, li, [data-article-id]"))) el = el.parentElement;
+      if (el && el !== document.body && !blocks.some(b => b.contains(el) || el.contains(b))) blocks.push(el);
+      if (blocks.length >= 2) break;
+    }
+    return JSON.stringify({
+      version: browser.runtime?.getManifest?.().version,
+      page: location.pathname,
+      width: innerWidth,
+      shipments: blocks.map(cleanBlock),
+      found: blocks.length ? undefined : "no shipment blocks found; first part of the page instead",
+      fallback: blocks.length ? undefined : cleanBlock(document.querySelector("main") || document.body).slice(0, 12000)
+    }, null, 1);
+  }
+
   function collect() {
+    if (isCart()) return collectCart();
     const u = new URL(location.href);
     if (u.searchParams.has("idWantslist")) u.searchParams.set("idWantslist", "ID");
     const rows = [...document.querySelectorAll(".article-row")];
@@ -78,6 +113,7 @@
     btn.textContent = "Copy page info";
     btn.onclick = () => copy(btn);
     bar.appendChild(btn);
+    if (isCart()) { (document.querySelector("main") || document.body).prepend(bar); return; }
     const first = document.querySelector(".article-row")?.parentElement;
     const anchor = first && (first.closest("table, .table, [class*='table']") || first);
     if (anchor) anchor.before(bar); else (document.querySelector("main") || document.body).appendChild(bar);
