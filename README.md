@@ -14,7 +14,7 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 **Everywhere**
 - **Endless scroll** and a **grid view** (2 across on phones), with the camera picture working on copied-in rows.
 - Offers you can't buy (seller doesn't ship to you) are hidden.
-- Optional buttons, off until ticked in the toolbar popup: **CSV** export of matching offers, and **Copy page info** for troubleshooting.
+- Optional buttons, off until ticked on the extension's options page (Firefox's add-ons settings): **CSV** export of matching offers, and **Copy page info** for troubleshooting.
 - **♥?** next to any seller: how many of your wants they have.
 
 **Boosters**

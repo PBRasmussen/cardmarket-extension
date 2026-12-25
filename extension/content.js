@@ -12,7 +12,7 @@ const DEFAULTS = {
   wantsOnly: false,
   grid: false,
   hideUnbuyable: true,   // hide offers whose seller won't sell/ship to you
-  showCsv: false,    // CSV button on the "N / N match" badge (popup option)
+  showCsv: false,    // CSV button on the "N / N match" badge (options page)
   wants: null        // { names: [...] } filled in by wants.js
 };
 let wantSet = new Set();
