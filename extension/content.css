@@ -274,3 +274,18 @@ form.cmf-takeover > *:not(#cmf-presets) { display: none !important; }
 .article-row .col-seller:has(> .cmf-bs) > .seller-info { min-width: 0; max-width: 100%; }
 .cmf-bs { flex-basis: 100%; min-width: 0; max-width: 100%; white-space: normal; }
 .cmf-bs button { white-space: normal; }
+
+/* "Cards in this pack" */
+#cmf-qtybar .cmf-pack { flex-basis: 100%; min-width: 0; font-size: 13px; }
+#cmf-qtybar .cmf-pack a { color: #ffd34d; }
+#cmf-qtybar .cmf-pack-body { padding-top: 8px; }
+#cmf-qtybar .cmf-pack-body[hidden] { display: none; }
+#cmf-qtybar .cmf-pack-all { font-size: 14px; font-weight: 600; }
+#cmf-qtybar .cmf-pack ul { list-style: none; margin: 6px 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+#cmf-qtybar .cmf-pack li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid #ffffff22; }
+#cmf-qtybar .cmf-pack li > b { flex: 0 0 58px; }
+#cmf-qtybar .cmf-pack li > span { min-width: 0; overflow-wrap: anywhere; }
+#cmf-qtybar .cmf-pack small { display: block; opacity: .8; font-size: 12px; }
+#cmf-qtybar .cmf-pack-note { font-size: 12px; opacity: .8; margin-top: 4px; }
+#cmf-qtybar .cmf-pack summary { cursor: pointer; font-size: 12px; opacity: .9; }
+#cmf-qtybar .cmf-pack details > div { padding: 5px 0; }

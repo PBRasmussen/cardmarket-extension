@@ -20,6 +20,7 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 **Boosters**
 - Booster pages: English only, optional **UK sellers only**, a **Buying N** quantity filter, real P&P per pack for that quantity (marked ≈ where the weight could tip it into a dearer method, mostly 12–14, 26–29 and over 50 packs), VAT that some EU sellers add included, a seller's separate listings combined, and a default **cheapest per pack** sort (loads every offer first).
 - Booster pages: **Also among the cheapest for N other boosters** under a seller, for combining an order (tap for the list). Starts from the booster finder's saved prices; any a week or more old are refreshed from Cardmarket, a few per booster page you open, or all at once with **Update all now**.
+- Booster and booster box pages: **Cards in this pack** lists each slot with links to its cards on Scryfall, from the booster finder's data.
 - Booster lists: hides non-standard boosters (welcome, promo, sample, prerelease, Secret Lair…; editable in the popup) and a **Real price** button showing the cheapest single English pack including P&P.
 
 **Other sealed products** (boxes, bundles, decks, sleeves…)

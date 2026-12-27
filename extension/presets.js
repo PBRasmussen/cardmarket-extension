@@ -564,7 +564,7 @@
 
   function buildMini() {
     if (document.getElementById("cmf-mini")) return;
-    if (cmfIsProductPage()) return;   // no grid on single-product pages
+    if (cmfIsProductPage() || cmfIsOrderPage()) return;   // no grid on single-product pages, orders or the basket
     // Lists of products (e.g. /Products/Boosters): use Cardmarket's own gallery view
     if (cmfIsProductList()) { buildListToggle(); return; }
     const firstRow = document.querySelector(".article-row, [id^='articleRow']");

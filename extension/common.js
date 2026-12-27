@@ -18,6 +18,8 @@ function cmfIsProductPage(path = location.pathname) {
 function cmfIsProductList(path = location.pathname) {
   return !cmfIsProductPage(path) && /\/Products(\/[^/?#]+){0,2}\/?$/i.test(path) && !/\/Users\//i.test(path);
 }
+// Your orders and basket: their rows look like offers, but there's nothing to filter or show as a grid
+const cmfIsOrderPage = (path = location.pathname) => /\/(Orders|ShoppingCart)\b/i.test(path);
 // Find the block of results on a page (offer rows, or product rows / gallery cards)
 function cmfFindResults(doc = document) {
   const offers = [...doc.querySelectorAll(".article-row, [id^='articleRow']")];
