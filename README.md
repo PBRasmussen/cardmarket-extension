@@ -18,7 +18,7 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 - **♥?** next to any seller: how many of your wants they have.
 
 **Boosters**
-- Booster pages: English only, optional **UK sellers only**, a **Buying N** quantity filter, real P&P per pack for that quantity (marked ≈ above 10 packs, where the postage data runs out), VAT that some EU sellers add included, a seller's separate listings combined, and a default **cheapest per pack** sort (loads every offer first).
+- Booster pages: English only, optional **UK sellers only**, a **Buying N** quantity filter, real P&P per pack for that quantity (marked ≈ where the weight could tip it into a dearer method, mostly 12–14, 26–29 and over 50 packs), VAT that some EU sellers add included, a seller's separate listings combined, and a default **cheapest per pack** sort (loads every offer first).
 - Booster pages: **Also among the cheapest for N other boosters** under a seller, for combining an order (tap for the list). Starts from the booster finder's saved prices; any a week or more old are refreshed from Cardmarket, a few per booster page you open, or all at once with **Update all now**.
 - Booster lists: hides non-standard boosters (welcome, promo, sample, prerelease, Secret Lair…; editable in the popup) and a **Real price** button showing the cheapest single English pack including P&P.
 
@@ -32,7 +32,7 @@ A personal Firefox extension (desktop and Android) that makes Cardmarket nicer t
 - The cheapest price for one, including VAT and P&P, is remembered whenever a product's prices are read: "down £6.00 since 18 Dec". Set a target on the product's page and anything at or below it turns green, on lists too.
 
 **Want lists**
-- **Where to buy**: after **Check all prices**, the cheapest mix of sellers for the whole list including VAT and estimated P&P, then the sellers who have the most of it.
+- **Where to buy**: after **Check all prices**, the cheapest mix of sellers for the whole list including VAT and P&P (marked ≈ above 40 cards from one seller), then the sellers who have the most of it.
 - Cards are matched by printing, not just by name.
 - **Price** per card / **Check all prices** with a total (cheapest English offer matching the want's sets, condition and foil), plus per-card target prices.
 

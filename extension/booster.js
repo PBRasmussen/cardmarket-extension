@@ -31,8 +31,13 @@
   const onlyCountry = new URL(location.href).searchParams.get("sellerCountry");
   const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 
-  // Weights are only known for up to 10 loose boosters; everything else is an estimate
-  const approx = () => !isBooster || qty > 10;
+  // Postage for `qty` from this row's seller, and whether it depends on an estimated weight:
+  // always for other products, for boosters only where the weight could tip it either way
+  const postage = (row, unit) => {
+    const at = grams => cmfPostage(cmfRowCountry(row, onlyCountry), unit, qty, +row.dataset.cmfVat || 1, grams);
+    const [low, high] = cmfGramsRange(category, unitGrams, qty);
+    return { post: at(orderGrams()), approx: !isBooster || at(low) !== at(high) };
+  };
 
   // A seller can list the same booster more than once (e.g. 3 + 3 copies). For a row
   // without enough copies on its own, top up from that seller's cheapest other listings.
@@ -66,7 +71,7 @@
     if (cmfCantBuy(row)) return null;   // can't be bought: sort last
     const p = plan(row);
     if (!p) return null;
-    const post = cmfPostage(cmfRowCountry(row, onlyCountry), p.unit, qty, +row.dataset.cmfVat || 1, orderGrams());
+    const { post } = postage(row, p.unit);
     return post == null ? null : p.unit + post / qty;
   }
 
@@ -110,8 +115,8 @@
     // so the real postage is shown for 1 as well
     const sym = ((ppSpans[0].textContent + row.textContent).match(/[£€$]/) || ["£"])[0];
     const fmt = v => `${sym}${v.toFixed(2)}`;
-    const post = cmfPostage(cmfRowCountry(row, onlyCountry), price, qty, vat, orderGrams());
-    const ap = approx() ? "≈" : "";
+    const { post, approx } = postage(row, price);
+    const ap = approx ? "≈" : "";
     const notes = [vat > 1 ? `incl. ${Math.round((vat - 1) * 100)}% VAT on both` : "",
                    p.extra ? `${p.extra} of them from their other listing(s)` : ""].filter(Boolean).join(", ");
     for (const s of ppSpans) {
@@ -151,7 +156,7 @@
     const order = sortMode === "perpack" ? `cheapest per ${NOUN} incl. P&P` : "Cardmarket's order";
     note.classList.toggle("cmf-opt", !extra);   // progress always shows
     note.textContent = extra || `${n} offer${n === 1 ? "" : "s"}${qty > 1 ? ` with ${qty}+ available (a seller's listings combined)` : ""} · sorted by ${order} · real P&P for ${qty} to the UK (postage data ${CMF_SHIP.updated})` +
-      (approx() ? ` · ≈ based on an estimated weight of ${orderGrams() >= 1000 ? (orderGrams() / 1000).toFixed(1) + " kg" : orderGrams() + " g"}` : "");
+      (!isBooster || [...document.querySelectorAll(".article-row .cmf-each")].some(e => e.textContent.startsWith("≈")) ? ` · ≈ based on an estimated weight of ${orderGrams() >= 1000 ? (orderGrams() / 1000).toFixed(1) + " kg" : orderGrams() + " g"}` : "");
   }
 
   // Cheapest-per-pack needs every offer, so keep pressing Cardmarket's own

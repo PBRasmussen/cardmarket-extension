@@ -12,8 +12,8 @@ const cmfIsBooster = category => /^Boosters$/i.test(category);
 const cmfHasLanguage = category =>
   !/sleeve|deck-?box|playmat|dice|album|binder|portfolio|storage|life-?counter|accessor|memorabilia|merch/i.test(category);
 
-// Rough weight of one item in grams. ESTIMATES, packaging included: Cardmarket doesn't
-// publish weights. First match wins; you can correct a product's weight on its page.
+// Rough weight of one item in grams. ESTIMATES, packaging included: Cardmarket's
+// help pages give no weights for sealed products. First match wins; you can correct a product's weight on its page.
 const CMF_WEIGHTS = [
   [/\bcase\b/, 5500],
   [/art series/, 200],   // full set of about 81 art cards
@@ -44,10 +44,18 @@ function cmfUnitGrams(category, name) {
   return 500;
 }
 // Weight of an order. Loose boosters use steps that matched Cardmarket's basket
-// (1 pack: 100 g, up to 5: 250 g, up to 10: 500 g), then 50 g each.
+// (1 pack: 100 g, up to 5: 250 g, up to 10: 500 g), then 36 g each. That fits every
+// basket seen: 11 packs went as up to 500 g, 20 as more; 25 as up to 1 kg, 30 as more.
 function cmfOrderGrams(category, unitGrams, n) {
   if (!cmfIsBooster(category)) return unitGrams * n;
-  return n === 1 ? 100 : n <= 5 ? 250 : n <= 10 ? 500 : n * 50;
+  return n === 1 ? 100 : n <= 5 ? 250 : n <= 10 ? 500 : Math.max(500, n * 36);
+}
+// The lightest and heaviest an order can be and still fit those baskets. Where both cost
+// the same to post, the postage isn't an estimate.
+function cmfGramsRange(category, unitGrams, n) {
+  const g = cmfOrderGrams(category, unitGrams, n);
+  if (!cmfIsBooster(category) || n <= 10) return [g, g];
+  return [Math.min(n * 33.4, 1001 + (n - 30) * 31), n <= 25 ? 500 + (n - 11) * 35.7 : n * 40];
 }
 
 function cmfCountryName(id) {
@@ -60,9 +68,9 @@ function cmfCountryName(id) {
 // basket: VAT was 20% of articles + shipping), and picks the method by the value before VAT.
 function cmfPostage(countryName, price, n, vat, grams) {
   const id = CMF_SHIP.countries[countryName];
-  const valueEur = (price / vat * n) / CMF_SHIP.eurToGbp.eu;
+  const valueEur = (price / vat * n) / CMF_SHIP.eurToGbp.euro;
   const method = (CMF_SHIP.methods[id] || []).find(([g, v]) => g >= grams && v >= valueEur);
   if (!method) return null;
-  const rate = id === CMF_SHIP.UK ? CMF_SHIP.eurToGbp.uk : CMF_SHIP.eurToGbp.eu;
+  const rate = CMF_SHIP.eurToGbp[id === CMF_SHIP.UK ? "uk" : CMF_SHIP.euro.includes(id) ? "euro" : "other"];
   return Math.round(method[2] * rate * vat * 100) / 100;
 }

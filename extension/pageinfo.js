@@ -1,6 +1,7 @@
 // Cardmarket Listing Filter — "Copy page info" button (options page, off by default)
 // Copies a couple of offer rows, the page's VAT/footnote text and how the extension
 // reads them, to paste into a chat when checking the live site's markup.
+// On the basket page: products, amounts and postage lines only.
 // Seller names, form tokens and want-list IDs are left out. Nothing is sent anywhere.
 
 (() => {
@@ -34,7 +35,32 @@
       .slice(0, 10).map(e => e.outerHTML.replace(/\/Users\/[^/"'?#&\s]+/g, "/Users/SELLER").replace(/\s+/g, " ").slice(0, 900));
   }
 
+  // The basket: only products, amounts and lines about postage, money or weight, to
+  // check postage against. Addresses, names and everything else on the page are left out.
+  function basket() {
+    const main = document.querySelector("main") || document.body;
+    const skip = "header, nav, footer, address, [class*='address' i], [id*='address' i], script, style, #cmf-pageinfo";
+    const names = [...main.querySelectorAll("a[href*='/Users/']")].map(a => a.textContent.trim()).filter(t => t.length > 1);
+    const tidy = t => names.reduce((s, n) => s.split(n).join("SELLER"), t.replace(/\s+/g, " ").trim());
+    const wanted = /[£€]\s?\d|\d\s?€|\d\s?(k?g)\b|\b(letter|parcel|tracked|registered|insured|shipping|postage|weight|VAT|total)\b/i;
+    const lines = [];
+    for (const e of main.querySelectorAll("*")) {
+      if (e.closest(skip) || lines.length >= 150) continue;
+      if (e.matches("a[href*='/Products/']")) { lines.push("PRODUCT " + new URL(e.href).pathname); continue; }
+      if (e.matches("input[type=number], select")) {
+        const v = e.matches("select") ? e.selectedOptions[0]?.textContent : e.value;
+        if (/^\s*\d{1,3}\s*$/.test(v || "")) lines.push("AMOUNT " + v.trim());
+        continue;
+      }
+      const own = tidy([...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(" "));
+      if (own && own.length < 160 && !own.includes("@") && (wanted.test(own) || /^\d{1,3}\s?[x×]?$/i.test(own))) lines.push(own);
+    }
+    return lines.filter((l, i) => l !== lines[i - 1]);
+  }
+
   function collect() {
+    if (/\/ShoppingCart/i.test(location.pathname))
+      return JSON.stringify({ version: browser.runtime?.getManifest?.().version, page: "basket", lines: basket() }, null, 1);
     const u = new URL(location.href);
     if (u.searchParams.has("idWantslist")) u.searchParams.set("idWantslist", "ID");
     const rows = [...document.querySelectorAll(".article-row")];

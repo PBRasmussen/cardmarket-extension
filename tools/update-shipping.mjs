@@ -2,7 +2,9 @@
 // (help.cardmarket.com → Shipping Costs), for parcels to the UK.
 // Run: node tools/update-shipping.mjs   (Node 22+; behind a proxy: NODE_USE_ENV_PROXY=1)
 // The exchange rates aren't in that data: pass them if they've changed, from a real
-// basket: node tools/update-shipping.mjs --eu 0.8373 --uk 0.8115
+// basket: node tools/update-shipping.mjs --euro 0.8638 --other 0.8373 --uk 0.8136
+// (euro: sellers in countries using the euro; other: everyone else but the UK, whose
+// prices Cardmarket has already converted to euros at a rate of its own)
 import { readFileSync, writeFileSync } from "node:fs";
 
 const FILE = new URL("../extension/shipdata.js", import.meta.url);
@@ -10,11 +12,13 @@ const old = new Function(readFileSync(FILE, "utf8") + "; return CMF_SHIP;")();
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > -1 ? +process.argv[i + 1] : d; };
 const eur = s => parseFloat(s.replace(/[^\d,]/g, "").replace(",", "."));
 
-const methods = {};
+const methods = {}, euro = [];
 for (const [name, id] of Object.entries(old.countries)) {
   const res = await fetch(`https://help.cardmarket.com/api/shippingCosts?locale=en&fromCountry=${id}&toCountry=${old.UK}&preview=false`);
   if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
-  const all = (await res.json()).filter(m => !m.isVirtual).map(m => [m.maxWeight, eur(m.maxValue), eur(m.price)]);
+  const list = await res.json();
+  if (list.some(m => /€/.test(m.stampPrice))) euro.push(id);   // postage priced in euros there
+  const all = list.filter(m => !m.isVirtual).map(m => [m.maxWeight, eur(m.maxValue), eur(m.price)]);
   if (!all.length || all.flat().some(x => !(x >= 0))) throw new Error(`${name}: unexpected data`);
   // Drop methods that another one beats on weight, value and price
   methods[id] = all.filter((a, i) => !all.some((b, j) => j !== i && b[0] >= a[0] && b[1] >= a[1] && b[2] <= a[2] &&
@@ -28,7 +32,8 @@ writeFileSync(FILE, `// Postage to the UK, from Cardmarket's shipping cost data 
 // methods: countryId → [max grams, max order value €, price €], cheapest first.
 var CMF_SHIP = {
   updated: "${new Date().toISOString().slice(0, 10)}",
-  eurToGbp: ${j({ uk: arg("uk", old.eurToGbp.uk), eu: arg("eu", old.eurToGbp.eu) })},   // eu: from a basket on 2026-12-25
+  eurToGbp: ${j({ uk: arg("uk", old.eurToGbp.uk), euro: arg("euro", old.eurToGbp.euro), other: arg("other", old.eurToGbp.other) })},   // from real baskets, see AGENTS.md
+  euro: ${j(euro)},   // countries whose postage is priced in euros
   UK: ${old.UK},
   countries: ${j(old.countries)},
   methods: ${j(methods)}
