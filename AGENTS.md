@@ -34,7 +34,7 @@ extension/            the extension itself (zip the *contents* of this folder to
   wantmix.js          cmfBestMix(): cheapest mix of sellers for a want list incl. P&P (pure function; check changes against a brute-force search on small random lists)
   wantprices.js       want-list pages: Price / Check all prices / targets / Where to buy (cheapest mix + seller ranking, from the offers already fetched)
   sellerwants.js      "♥?" seller check (how many of your wants a seller has)
-  pageinfo.js         "Copy page info" button for live markup checks (options page, off by default)
+  pageinfo.js         "Copy page info" button for live markup checks (options page, off by default); on the basket page it copies products, amounts and postage lines
   popup.html/.js      toolbar popup settings
   options.html/.js    options page (Firefox add-ons settings): show CSV / Copy page info buttons, backup and restore (new settings must be added to KINDS)
 tools/update-shipping.mjs       rebuilds shipdata.js from help.cardmarket.com
@@ -73,6 +73,7 @@ State lives in `browser.storage.local` (presets, wants cache, activeWantList, gr
 ## Postage
 
 - `shipdata.js`: every Cardmarket shipping method to the UK per country, `[max grams, max value €, price €]`, from the public `help.cardmarket.com/api/shippingCosts?locale=en&fromCountry=ID&toCountry=13` (reachable from cloud sessions once the host is allowed; www.cardmarket.com is not, Cloudflare blocks it). `cmfPostage()` takes the cheapest method that fits. UK country id is 13.
+- What Cardmarket publishes about weight (checked 2026-12-27, https://help.cardmarket.com/en/ShippingCosts): letters hold at most 4 cards up to 20 g, 17 up to 50 g, 40 up to 100 g (`cmfCardGrams()` in wantmix.js meets all three; above 40 is an estimate). Orders are packed "in the most compact way" for total weight **and dimensions**. Orders over €25 must go registered, as must some smaller ones from new or riskier sellers. Its help pages and `/api/shippingCosts` give no weight for boosters or other products.
 - Weights: loose boosters count as 100 g for 1, 250 g up to 5, 500 g up to 10 (matched baskets), then 50 g each. Other products use rough estimates by name/category (`CMF_WEIGHTS` in sealed.js), unverified against baskets; the user can correct them per product (`sealedWeights`). `/Products/Sets/` is confirmed live (same offer rows as boosters); other category slugs are unverified too.
 - Rates: `eurToGbp.uk = 0.8115`, `eurToGbp.eu = 0.8373`. The EU rate comes from a basket on 2026-12-25 (Poland, 5 packs: £16.26 shipping for €19.42); it was 0.833 in an earlier basket, so it drifts. mtg-tools still has 0.862, which is wrong.
 - Cardmarket's P&P shown on list rows is **not** the real postage to the UK; the tables are.

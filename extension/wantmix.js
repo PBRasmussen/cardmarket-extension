@@ -5,8 +5,11 @@
 // or the same cards for less. It isn't a full search: against one, on 300 made-up
 // lists, it found the cheapest mix 293 times and was 0.15% dearer on average.
 
-// Weight of an order of single cards: an estimate, about 2 g a card plus the envelope
-const cmfCardGrams = n => 15 + 2 * n;
+// Weight of an order of single cards. Cardmarket publishes the most cards it puts in a
+// letter: 4 up to 20 g, 17 up to 50 g, 40 up to 100 g (help.cardmarket.com/en/ShippingCosts).
+// This line meets all three exactly; above 40 cards it's an estimate (marked ≈).
+const cmfCardGrams = n => 11 + 2.2 * n;
+const cmfCardGramsKnown = n => n <= 40;
 
 // wants: [{ amount, offers: [[seller, country, price incl. VAT, copies, VAT factor], …cheapest first] }]
 // → { mix, simple }, each { orders: [{ seller, country, items: [{ i, n, cost }], cards, cost, post, total }], cards, total }

@@ -12,8 +12,8 @@ const cmfIsBooster = category => /^Boosters$/i.test(category);
 const cmfHasLanguage = category =>
   !/sleeve|deck-?box|playmat|dice|album|binder|portfolio|storage|life-?counter|accessor|memorabilia|merch/i.test(category);
 
-// Rough weight of one item in grams. ESTIMATES, packaging included: Cardmarket doesn't
-// publish weights. First match wins; you can correct a product's weight on its page.
+// Rough weight of one item in grams. ESTIMATES, packaging included: Cardmarket's
+// help pages give no weights for sealed products. First match wins; you can correct a product's weight on its page.
 const CMF_WEIGHTS = [
   [/\bcase\b/, 5500],
   [/art series/, 200],   // full set of about 81 art cards
@@ -44,7 +44,8 @@ function cmfUnitGrams(category, name) {
   return 500;
 }
 // Weight of an order. Loose boosters use steps that matched Cardmarket's basket
-// (1 pack: 100 g, up to 5: 250 g, up to 10: 500 g), then 50 g each.
+// (1 pack: 100 g, up to 5: 250 g, up to 10: 500 g), then 50 g each,
+// which is a guess: Cardmarket only says it packs orders "in the most compact way".
 function cmfOrderGrams(category, unitGrams, n) {
   if (!cmfIsBooster(category)) return unitGrams * n;
   return n === 1 ? 100 : n <= 5 ? 250 : n <= 10 ? 500 : n * 50;

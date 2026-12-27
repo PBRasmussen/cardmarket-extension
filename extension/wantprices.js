@@ -201,10 +201,10 @@
   // One seller: a line that opens to show the cards. `lead` is the bold start of the line.
   function sellerLine(s, lead, notes) {
     const [, lang, game] = location.pathname.split("/");
-    const d = cmfEl("details"), sum = cmfEl("summary");
+    const d = cmfEl("details"), sum = cmfEl("summary"), ap = approx([s]);
     sum.append(cmfEl("b", null, lead), ` · ${s.seller}${s.country ? ` (${s.country})` : ""} · `,
-      cmfEl("b", null, `${s.post == null ? "" : "≈"}${fmt(s.total)}`),
-      s.post == null ? " + P&P" : ` incl. ≈${fmt(s.post)} P&P`);
+      cmfEl("b", null, `${s.post == null ? "" : ap}${fmt(s.total)}`),
+      s.post == null ? " + P&P" : ` incl. ${ap}${fmt(s.post)} P&P`);
     const ul = cmfEl("ul");
     for (const { w, n, cost } of s.items)
       ul.appendChild(cmfEl("li", null, `${n}× ${w.name}${n < w.amount ? ` (you want ${w.amount})` : ""} · ${fmt(cost)}`));
@@ -216,6 +216,8 @@
     return d;
   }
 
+  // ≈ only where an order is heavier than Cardmarket gives figures for
+  const approx = orders => (orders.every(o => cmfCardGramsKnown(o.cards)) ? "" : "≈");
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   let drawing = 0;
   async function showSellers(open) {
@@ -235,11 +237,11 @@
     if (found) {
       const { mix, simple } = found;
       const head = cmfEl("div", "cmf-wp-head");
-      head.append("Cheapest mix: ", cmfEl("b", null, `≈${fmt(mix.total)}`), ` for ${mix.cards} of ${plural(wanted, "card")} from ${plural(mix.orders.length, "seller")}, incl. VAT and P&P`);
+      head.append("Cheapest mix: ", cmfEl("b", null, `${approx(mix.orders)}${fmt(mix.total)}`), ` for ${mix.cards} of ${plural(wanted, "card")} from ${plural(mix.orders.length, "seller")}, incl. VAT and P&P`);
       box.appendChild(head);
       const saved = simple.total - mix.total;
       if (simple.cards === mix.cards && saved >= 0.01)
-        box.appendChild(cmfEl("div", "cmf-wp-dim", `${fmt(saved)} less than buying each card at its lowest price (${plural(simple.orders.length, "seller")}, ≈${fmt(simple.total)} with P&P)`));
+        box.appendChild(cmfEl("div", "cmf-wp-dim", `${fmt(saved)} less than buying each card at its lowest price (${plural(simple.orders.length, "seller")}, ${approx(simple.orders)}${fmt(simple.total)} with P&P)`));
       mix.orders.forEach(o => box.appendChild(sellerLine(o, plural(o.cards, "card"), [])));
       const unchecked = all.filter(w => !results.has(w.key) || results.get(w.key).error === "check").length;
       if (unchecked) box.appendChild(cmfEl("div", "cmf-wp-dim", `${plural(unchecked, "card")} on the list not checked yet, so not counted here`));
@@ -249,7 +251,7 @@
     for (const s of list.slice(0, 20))
       box.appendChild(sellerLine({ ...s, items: [...s.items.values()] }, `${s.items.size} of ${all.length}`,
         [s.extra >= 0.01 ? `${fmt(s.extra)} more than the cheapest offer for each, before P&P` : "The cheapest offer for every one of these"]));
-    box.appendChild(cmfEl("div", "cmf-wp-dim", "From the cheapest 50 offers for each card, so sellers may have more than shown. VAT included; P&P is an estimate."));
+    box.appendChild(cmfEl("div", "cmf-wp-dim", "From the cheapest 50 offers for each card, so sellers may have more than shown. VAT and P&P included; Cardmarket makes some sellers use dearer tracked post."));
   }
 
   function paintTotal() {
