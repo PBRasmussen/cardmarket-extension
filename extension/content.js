@@ -135,6 +135,7 @@ function apply() {
   rows.forEach(r => r.classList.remove("cmf-hide", "cmf-dim", "cmf-match", "cmf-cantbuy"));
 
   if (!rows.length) { removeBadge(); renderGrid([]); return; }
+  if (cmfIsOrderPage()) { rows.forEach(r => r.classList.add("cmf-done")); return; }   // leave as they are
   const infos = rows.map(readRow);
   infos.forEach(showVat);
   sortByReal(infos);
